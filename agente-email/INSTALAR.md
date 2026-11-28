@@ -70,7 +70,7 @@ mudar e **remove** quando a OS é concluída ou cancelada. Em revisão, cria tam
 ## Ver se o agente está ligado
 - **No Windows:** dê dois cliques em `painel_agente.pyw`. A janela mostra a bolinha (verde = online, amarelo = pausado, vermelho =
   problema ou offline), a última e a próxima rodada e a atividade recente, com botões **Pausar, Retomar, Rodar agora, Limpar alerta,
-  Ligar/Desligar agente, Abrir log**. Pode fechar a janela: o agente continua rodando. Dica: botão direito > *Enviar para > Área de trabalho*
+  Ligar, Parar e Forçar parada, Abrir log**. Pode fechar a janela: o agente continua rodando. Dica: botão direito > *Enviar para > Área de trabalho*
   cria um atalho. Se a janela mostrar OFFLINE, o agente não deu sinal nos últimos 2,5 minutos.
 - **No dashboard:** o painel "Agentes" (canto da tela) passa a mostrar o "Agente de e-mail" com os mesmos botões de pausar/retomar.
   O agente grava um batimento a cada 30 s em `agente_status_email.json` na pasta Laudos do Drive.

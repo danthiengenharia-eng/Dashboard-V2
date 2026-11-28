@@ -12,11 +12,10 @@ from agente_email.status import enviar_comando, ler_status, resumo_painel  # noq
 
 CORES = {"verde": "#16a34a", "amarelo": "#ca8a04", "vermelho": "#dc2626", "cinza": "#6b7280"}
 SAIDA = BASE / "saida"
-TAREFA = "AgenteEmailDanthi"
 
 raiz = tk.Tk()
 raiz.title("Agente de e-mail · Danthi")
-raiz.geometry("520x470")
+raiz.geometry("620x470")
 raiz.configure(padx=14, pady=10)
 
 topo = tk.Frame(raiz)
@@ -38,8 +37,32 @@ def comando(nome):
     raiz.after(1500, atualizar)
 
 
-def tarefa(acao):
-    subprocess.Popen(["schtasks", acao, "/TN", TAREFA], creationflags=0x08000000)
+SEM_JANELA = 0x08000000
+
+
+def ligar():
+    """Liga o agente em segundo plano (sem terminal), se ainda não estiver online."""
+    d = resumo_painel(ler_status(SAIDA))
+    if not d["offline"]:
+        info.config(text="O agente já está online.")
+        return
+    exe = Path(sys.executable).with_name("pythonw.exe")
+    exe = exe if exe.exists() else Path(sys.executable)
+    subprocess.Popen([str(exe), "-m", "agente_email", "--loop"], cwd=str(BASE), creationflags=SEM_JANELA | 0x00000008)
+    raiz.after(4000, atualizar)
+
+
+def parar():
+    """Pede ao agente para encerrar (ele atende em até 5 s se estiver ocioso, ou ao fim do e-mail atual)."""
+    enviar_comando("parar", SAIDA)
+    raiz.after(1500, atualizar)
+
+
+def forcar_parada():
+    """Encerra só o processo do agente de e-mail (não toca nos outros agentes)."""
+    ps = ("Get-CimInstance Win32_Process -Filter \"Name='python.exe' or Name='pythonw.exe'\" | "
+          "Where-Object { $_.CommandLine -like '*agente_email*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }")
+    subprocess.Popen(["powershell", "-NoProfile", "-Command", ps], creationflags=SEM_JANELA)
     raiz.after(3000, atualizar)
 
 
@@ -50,10 +73,10 @@ for texto, f in (("Pausar", lambda: comando("pausar")), ("Retomar", lambda: coma
     tk.Button(botoes, text=texto, command=f, width=12).pack(side="left", padx=2, pady=2)
 botoes2 = tk.Frame(raiz)
 botoes2.pack(fill="x")
-for texto, f in (("Ligar agente", lambda: tarefa("/Run")), ("Desligar agente", lambda: tarefa("/End")),
+for texto, f in (("Ligar agente", ligar), ("Parar agente", parar), ("Forçar parada", forcar_parada),
                  ("Abrir log", lambda: os.startfile(SAIDA / "agente.log") if (SAIDA / "agente.log").exists() else None),
                  ("Pasta saida", lambda: os.startfile(SAIDA) if SAIDA.exists() else None)):
-    tk.Button(botoes2, text=texto, command=f, width=12).pack(side="left", padx=2, pady=2)
+    tk.Button(botoes2, text=texto, command=f, width=11).pack(side="left", padx=2, pady=2)
 
 
 def atualizar():
