@@ -36,6 +36,13 @@ def gerar(saida="saida") -> str:
         v = os.environ.get(k, "")
         L.append(f"  {k}: {'preenchido' if v else 'VAZIO'}" + (f" = {v}" if k in ("PASTA_LAUDOS", "SIOPI_PASTA", "CONFIG_DASHBOARD", "GOOGLE_SA_JSON", "DESDE") and v else ""))
     L.append("")
+    try:
+        n = sum(1 for x in Path(".env").read_text(encoding="utf-8-sig").splitlines() if x.strip().startswith("DESDE="))
+        if n > 1:
+            L.append(f"  ATENÇÃO: o .env tem {n} linhas DESDE= (vale a última)")
+    except OSError:
+        L.append("  ATENÇÃO: não achei o arquivo .env nesta pasta")
+    L.append("")
     L.append("== Caminhos ==")
     for k in ("CONFIG_DASHBOARD", "GOOGLE_SA_JSON", "PASTA_LAUDOS", "SIOPI_PASTA"):
         v = os.environ.get(k, "")

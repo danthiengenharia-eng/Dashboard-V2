@@ -26,3 +26,14 @@ def test_inicia_como_os_outros_agentes_com_raiz():
     raiz = os.path.join(os.path.dirname(__file__), "..")
     r = subprocess.run([sys.executable, "-m", "agente_email.agente", "--help"], cwd=raiz, capture_output=True, text=True, timeout=30)
     assert r.returncode == 0 and "--raiz" in r.stdout and "--loop" in r.stdout
+
+
+def test_env_manda_sobre_o_windows_e_a_ultima_linha_vale(tmp_path, monkeypatch):
+    from agente_email.__main__ import carregar_env
+    monkeypatch.setenv("DESDE", "2026-11-27")                # variável antiga do Windows
+    monkeypatch.setenv("SIOPI_PASTA", "X")
+    arq = tmp_path / ".env"
+    arq.write_text("DESDE=2026-11-20\nDESDE=2026-11-26\nSIOPI_PASTA=\nIMAP_SENHA=\"abc\"\n", encoding="utf-8")
+    carregar_env(str(arq))
+    assert os.environ["DESDE"] == "2026-11-26" and os.environ["IMAP_SENHA"] == "abc"
+    assert os.environ["SIOPI_PASTA"] == "X"                  # linha vazia não apaga o que já existe

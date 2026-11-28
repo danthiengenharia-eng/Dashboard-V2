@@ -24,15 +24,20 @@ from .siopi import SiopiArquivos, reiniciar_pendentes
 from .status import NotificadorRegistro, Status
 
 
-def carregar_env(caminho: str = ".env"):
+def carregar_env(caminho: str = ".env") -> dict:
+    """Lê o .env. O arquivo manda: vale sobre variáveis do Windows e, se uma linha se repete, vale a ÚLTIMA."""
     p = Path(caminho)
-    if not p.exists():
-        return
-    for linha in p.read_text(encoding="utf-8").splitlines():
-        linha = linha.strip()
-        if linha and not linha.startswith("#") and "=" in linha:
-            k, v = linha.split("=", 1)
-            os.environ.setdefault(k.strip(), v.strip().strip('"'))
+    lidas = {}
+    if p.exists():
+        for linha in p.read_text(encoding="utf-8-sig").splitlines():
+            linha = linha.strip()
+            if linha and not linha.startswith("#") and "=" in linha:
+                k, v = linha.split("=", 1)
+                lidas[k.strip()] = v.strip().strip('"')
+    for k, v in lidas.items():
+        if v or k not in os.environ:
+            os.environ[k] = v
+    return lidas
 
 
 def exigir(nome: str) -> str:
@@ -99,10 +104,10 @@ def main():
     ap.add_argument("--testar-email", action="store_true", help="descobre o servidor IMAP e confere as pastas")
     ap.add_argument("--intervalo", type=int, default=5, help="minutos entre rodadas (padrão 5)")
     a = ap.parse_args()
-    if a.raiz:
+    carregar_env()
+    if a.raiz:                                  # o que vem na linha de comando vence o .env
         os.environ["SIOPI_PASTA"] = a.raiz
         os.environ.setdefault("PASTA_LAUDOS", a.raiz)
-    carregar_env()
     if a.diagnostico:
         from .diagnostico import gerar
         print(gerar())
