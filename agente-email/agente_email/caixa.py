@@ -84,99 +84,6 @@ class CaixaMemoria(Caixa):
         self.movidas[uid] = pasta
 
 
-def separar_list(linha: bytes) -> Tuple[str, str]:
-    """(separador, nome decodificado) de uma linha do comando LIST."""
-    m = re.match(rb'\(.*?\)\s+(?:"(.*?)"|NIL)\s+(.*)$', linha.strip())
-    if not m:
-        return "", utf7_texto(linha.decode("ascii", "ignore").strip().strip('"'))
-    delim = (m.group(1) or b"").decode()
-    nome = m.group(2).strip()
-    if nome.startswith(b'"') and nome.endswith(b'"'):
-        nome = nome[1:-1]
-    return delim, utf7_texto(nome.decode("ascii", "ignore"))
-
-
-def resolver_pasta(existentes: List[str], delim: str, desejada: str) -> str:
-    """Usa a pasta que já existe (mesmo dentro de INBOX., sem diferenciar acento/maiúscula) ou o nome para criar."""
-    if desejada in existentes:
-        return desejada
-    alvo = normalizar(desejada)
-    for n in existentes:
-        ultimo = n.split(delim)[-1] if delim else n
-        if normalizar(ultimo) == alvo:
-            return n
-    prefixo = "INBOX" + delim if delim and any(n.startswith("INBOX" + delim) for n in existentes) else ""
-    return prefixo + desejada
-
-
-class CaixaImap(Caixa):
-    LIMITE = 200
-
-    def __init__(self, servidor: str, usuario: str, senha: str, porta: int = 993, origem: str = "INBOX", desde: Optional[date] = None):
-        self.c = imaplib.IMAP4_SSL(servidor, porta, timeout=60)   # nunca fica esperando para sempre
-        self.c.login(usuario, senha)
-        self.origem, self.desde = origem, desde
-        self.c.select(origem)
-        self._delim, self._nomes = "", []
-
-    def _carregar_pastas(self):
-        tipo, pastas = self.c.list()
-        pares = [separar_list(p) for p in (pastas or []) if p]
-        self._delim = next((d for d, _ in pares if d), "")
-        self._nomes = [n for _, n in pares]
-
-    def listar(self):
-        criterios = ["FROM", '"caixa.gov.br"']
-        if self.desde:
-            criterios += ["SINCE", self.desde.strftime("%d-%b-%Y")]
-        tipo, dados = self.c.uid("SEARCH", None, *criterios)
-        uids = (dados[0] or b"").split()[:self.LIMITE]      # do mais antigo ao mais novo: a numeração segue a ordem de chegada
-        saida = []
-        for u in uids:
-            tipo, partes = self.c.uid("FETCH", u, "(BODY.PEEK[])")
-            if tipo != "OK" or not partes or not isinstance(partes[0], tuple):
-                continue
-            m = ler_mensagem(partes[0][1], u.decode())
-            if self.desde and m.data and m.data.date() < self.desde:
-                continue                      # a busca é por dia; aqui o filtro exato
-            saida.append((u.decode(), m))
-        return saida
-
-    def _garantir(self, pasta: str) -> str:
-        if not self._nomes:
-            self._carregar_pastas()
-        nome = resolver_pasta(self._nomes, self._delim, pasta)
-        codigo = f'"{utf7_imap(nome)}"'
-        if nome not in self._nomes:
-            self.c.create(codigo)
-            self.c.subscribe(codigo)
-            self._nomes.append(nome)
-        return codigo
-
-    def mover(self, uid, pasta):
-        destino = self._garantir(pasta)
-        tipo, _ = self.c.uid("MOVE", uid, destino)
-        if tipo != "OK":
-            self.c.uid("COPY", uid, destino)
-            self.c.uid("STORE", uid, "+FLAGS", "(\\Deleted)")
-            self.c.expunge()
-
-    def fechar(self):
-        try:
-            self.c.logout()
-        except Exception:
-            pass
-
-
-def candidatos_servidor(usuario: str, informado: str = "") -> list:
-    """Servidores IMAP prováveis para o e-mail (o informado vem primeiro)."""
-    dominio = usuario.split("@", 1)[1] if "@" in usuario else ""
-    lista = [informado] if informado else []
-    if dominio:
-        lista += [f"mail.{dominio}", f"imap.{dominio}", dominio]
-    return list(dict.fromkeys(x for x in lista if x))
-
-
 def utf7_texto(bruto: str) -> str:
     """Desfaz o UTF-7 modificado do IMAP: 'Conclus&AOM-o' -> 'Conclusão'."""
     def volta(t):
@@ -284,20 +191,6 @@ def candidatos_servidor(usuario: str, informado: str = "") -> list:
     if dominio:
         lista += [f"mail.{dominio}", f"imap.{dominio}", dominio]
     return list(dict.fromkeys(x for x in lista if x))
-
-
-def decodificar_pasta(linha: bytes) -> str:
-    """Nome da pasta como veio do LIST (UTF-7 modificado) em texto normal."""
-    m = re.search(rb'"([^"]*)"\s*$|\s(\S+)\s*$', linha)
-    bruto = (m.group(1) or m.group(2) or b"").decode("ascii", "ignore") if m else ""
-
-    def volta(t):
-        b64 = t.group(1)
-        if not b64:
-            return "&"
-        b64 = b64.replace(",", "/")
-        return base64.b64decode(b64 + "=" * (-len(b64) % 4)).decode("utf-16-be")
-    return re.sub(r"&([^-]*)-", volta, bruto)
 
 
 def testar_conexao(usuario: str, senha: str, servidor: str = "", porta: int = 993, esperadas=()) -> list:
