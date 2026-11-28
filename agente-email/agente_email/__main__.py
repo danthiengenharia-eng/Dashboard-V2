@@ -167,7 +167,7 @@ def main():
                     raise
                 except Exception as e:
                     logging.exception("falha na rodada (conexão ou configuração); tentarei de novo")
-                    st.falha(f"falha na rodada: {type(e).__name__}")
+                    st.falha(f"falha na rodada: {type(e).__name__}: {str(e)[:160]}" + (" — instale com: pip install -r requirements.txt, no mesmo Python que roda o agente" if isinstance(e, ImportError) else ""))
                 finally:
                     if ctx:
                         ctx.caixa.fechar()

@@ -46,7 +46,9 @@ def ligar():
     if not d["offline"]:
         info.config(text="O agente já está online.")
         return
-    exe = Path(sys.executable).with_name("pythonw.exe")
+    import shutil
+    achado = shutil.which("pythonw")          # o mesmo Python do terminal, onde os módulos foram instalados
+    exe = Path(achado) if achado else Path(sys.executable).with_name("pythonw.exe")
     exe = exe if exe.exists() else Path(sys.executable)
     subprocess.Popen([str(exe), "-m", "agente_email", "--loop"], cwd=str(BASE), creationflags=SEM_JANELA | 0x00000008)
     raiz.after(4000, atualizar)

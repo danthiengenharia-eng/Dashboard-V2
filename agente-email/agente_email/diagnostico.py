@@ -30,6 +30,14 @@ def gerar(saida="saida") -> str:
     saida = Path(saida)
     L = [f"VERSÃO DO CÓDIGO: {__versao__}", f"Python {platform.python_version()} · {sys.executable}", f"Pasta atual: {Path.cwd()}",
          f"Agora: {datetime.now():%d/%m/%Y %H:%M:%S}", ""]
+    L.append("== Módulos que o agente precisa (neste Python) ==")
+    for m in ("google.auth", "requests"):
+        try:
+            __import__(m)
+            L.append(f"  {m}: ok")
+        except ImportError:
+            L.append(f"  {m}: FALTANDO -> rode: \"{sys.executable}\" -m pip install -r requirements.txt")
+    L.append("")
     L.append("== .env (só se está preenchido, sem mostrar valores) ==")
     for k in ("IMAP_SERVIDOR", "IMAP_USUARIO", "IMAP_SENHA", "GOOGLE_SA_JSON", "CONFIG_DASHBOARD", "PASTA_LAUDOS", "SIOPI_PASTA",
               "NTFY_TOPICO", "ICLOUD_USUARIO", "ICLOUD_SENHA", "DESDE", "SIOPI", "SIOPI_OBRIGATORIO"):

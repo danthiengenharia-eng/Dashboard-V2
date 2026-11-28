@@ -37,3 +37,8 @@ def test_env_manda_sobre_o_windows_e_a_ultima_linha_vale(tmp_path, monkeypatch):
     carregar_env(str(arq))
     assert os.environ["DESDE"] == "2026-11-26" and os.environ["IMAP_SENHA"] == "abc"
     assert os.environ["SIOPI_PASTA"] == "X"                  # linha vazia não apaga o que já existe
+
+
+def test_diagnostico_lista_modulos(tmp_path):
+    texto = gerar(tmp_path / "saida")
+    assert "== Módulos que o agente precisa" in texto and "requests:" in texto
