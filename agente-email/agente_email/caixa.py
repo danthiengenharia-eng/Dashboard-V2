@@ -113,7 +113,7 @@ class CaixaImap(Caixa):
     LIMITE = 200
 
     def __init__(self, servidor: str, usuario: str, senha: str, porta: int = 993, origem: str = "INBOX", desde: Optional[date] = None):
-        self.c = imaplib.IMAP4_SSL(servidor, porta)
+        self.c = imaplib.IMAP4_SSL(servidor, porta, timeout=60)   # nunca fica esperando para sempre
         self.c.login(usuario, senha)
         self.origem, self.desde = origem, desde
         self.c.select(origem)
@@ -222,7 +222,7 @@ class CaixaImap(Caixa):
     LIMITE = 200
 
     def __init__(self, servidor: str, usuario: str, senha: str, porta: int = 993, origem: str = "INBOX", desde: Optional[date] = None):
-        self.c = imaplib.IMAP4_SSL(servidor, porta)
+        self.c = imaplib.IMAP4_SSL(servidor, porta, timeout=60)   # nunca fica esperando para sempre
         self.c.login(usuario, senha)
         self.origem, self.desde = origem, desde
         self.c.select(origem)
