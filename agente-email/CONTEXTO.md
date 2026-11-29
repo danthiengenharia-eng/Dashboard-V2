@@ -77,3 +77,37 @@ Indefinido (não decide, avisa). Quando Sim, o município é gravado como "<Muni
 - Próximo: testar numa CÓPIA da planilha com a chave da conta de serviço e o IMAP reais (ver INSTALAR.md);
   conferência SIOPI das 23:55; completar categoria Novo/Usado pelo SIOPI.
 - Pendente do usuário: pasta de destino do e-mail de revisão (hoje: não move, mas processa uma única vez).
+
+## Estado em 29/11/2026 (versão r13, commit a4ae1a9+)
+**Funcionando (testado pelo usuário no PC):** leitura IMAP (mail.danthiengenharia.com.br), pastas reais reconhecidas
+(INBOX.Ordem de Serviço, INBOX.Conclusão OS, INBOX.Archive.Cancelamento OS, INBOX.Archive.Revisão OS, INBOX.Pendências PEPT),
+OS criada completa (SIOPI antes da linha), deslocamento especial, tipologia E-401, mês = mês da entrega, itens pela data de emissão,
+avisos ntfy no iPhone, `--simular` conferindo a planilha real, `--diagnostico`, painel `painel_agente.pyw` com batimento.
+Lote real de 7 OS processado com sucesso em 28/11.
+
+**Pendências abertas**
+1. Botão "Ligar agente" do painel iniciou um Python sem `google-auth` (`ModuleNotFoundError: No module named 'google'`).
+   No PC há 3 pythonw (`where pythonw`): Python312 (certo, 1º do PATH), WindowsApps e `AppData\Local\Python\bin`.
+   r13 usa o 1º do PATH; NÃO confirmado. Pela linha de comando `python -m agente_email --loop` funciona.
+   Para descobrir o Python usado: Get-CimInstance Win32_Process ... CommandLine -like '*agente_email*' ... ExecutablePath.
+2. Tarefa agendada `AgenteEmailDanthi` nunca instalada (rodar `instalar_tarefa_windows.ps1`); sem ela o agente não volta após reinício.
+3. Integrar o agente ao painel da bandeja `agentes.painel` (D:\Gerador de modelo sisDEA), que já supervisiona
+   `simil.agente`, `analise.agente`, `siopi.agente` com `--raiz "<Laudos>"`. O agente aceita `python -m agente_email.agente --raiz "<Laudos>"`.
+4. iCloud (agenda) implementado mas não configurado nem testado de verdade (ICLOUD_USUARIO/ICLOUD_SENHA de app).
+5. Ainda não feitos: conferência SIOPI às 23:55; aviso de "agente parado" (PC desligado).
+6. Remote Control: Daniel_PC aparece, mas as pastas são "not available" para sessões na nuvem; usar sessão local no PC.
+
+**Lições:** esta sessão roda na nuvem — tudo foi testado com caixa/planilha/Drive simulados; erros do Windows só aparecem no PC.
+Apagar `saida/estado.json` antes de reprocessar e-mails; o `.env` só é lido ao ligar (pausar/retomar não recarrega).
+Cada OS criada dispara a análise (custo US$ 0,04–0,25) e às vezes a etapa 1 do SIMIL (rascunho no SIMIL não é desfeito ao apagar a pasta).
+
+## Próxima fase: agente do gerador de modelos (SisDEA)
+Fluxo: e-mail → dashboard → análise + etapa 1 SIMIL → vistoria (formulário) → **agente monta o modelo** → usuário escolhe.
+- Avaliando: formulário de vistoria + SIOPI.
+- Amostras, modo 1 (padrão): base regional com as AMOSTRAS DE MERCADO dos `.sda` já existentes em `Laudos\<mês>\<OS>\04 - Produtos\*.sda`
+  (nunca os valores avaliados dos laudos). Filtros: bairro/raio, tipologia, faixa de área, idade da amostra; sem duplicatas.
+- Suficiência NBR 14653-2 com k variáveis: grau III n ≥ 6(k+1), II ≥ 4(k+1), I ≥ 3(k+1). Se faltar → modo 2 (montador de banco de dados) ou aviso.
+- Roda o gerador (só Windows), grava ranking/modelos/relatório de amostras em `04 - Produtos`, avisa no iPhone. A escolha final é do engenheiro.
+- Falta saber: formato interno do `.sda` (texto/XML ou binário; tem data e fonte das amostras?), formato de entrada do gerador
+  (provavelmente `.sda`), o que faz o montador de banco de dados, e se as escalas do formulário de vistoria batem com as variáveis dos modelos.
+- Próximo passo combinado: o usuário enviar 2 arquivos `.sda` de OS de bairros próximos para identificar o formato e testar a deduplicação.
