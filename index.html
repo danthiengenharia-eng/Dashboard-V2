@@ -10789,7 +10789,15 @@ async function _uploadFotoParaDrive(file, nome, folderId, barId, onProgress){
     if (ex) IDS[nome] = ex.id;
     if (!ex) { const novo = await criarJsonNaPasta(nome, obj, PASTA); if (novo && novo.id) IDS[nome] = novo.id; return novo; }
     const res = await fetch('https://www.googleapis.com/upload/drive/v3/files/' + ex.id + '?uploadType=media&supportsAllDrives=true', { method: 'PATCH', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(obj, null, 1) });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) {
+      const corpo = await res.text();
+      // arquivo criado fora do dashboard (cópia feita no computador): a permissão drive.file não deixa alterá-lo. Grava um novo, que passa a ser o mais recente; o outro fica intacto
+      if (res.status !== 403 || !corpo.includes('appNotAuthorizedToFile')) throw new Error(corpo);
+      const novo = await criarJsonNaPasta(nome, obj, PASTA);
+      if (!novo || !novo.id) throw new Error(corpo);
+      IDS[nome] = novo.id;
+      return novo;
+    }
     return res.json();
   }
   async function lerJson(nome) {
