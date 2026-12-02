@@ -89,4 +89,10 @@ def gerar(saida="saida") -> str:
         L += ["", "== Tarefa agendada =="] + ["  " + x for x in _cmd(["schtasks", "/Query", "/TN", "AgenteEmailDanthi", "/FO", "LIST"]).splitlines()[:10]]
         L += ["", "== Processos python =="] + ["  " + x for x in _cmd(["tasklist", "/FI", "IMAGENAME eq pythonw.exe"]).splitlines()[-4:]]
         L += ["  " + x for x in _cmd(["tasklist", "/FI", "IMAGENAME eq python.exe"]).splitlines()[-4:]]
+    elif sys.platform == "darwin":
+        uid = os.getuid()
+        estado = _cmd(["launchctl", "print", f"gui/{uid}/com.danthi.agente-email"])
+        linhas = [x.strip() for x in estado.splitlines() if x.strip().startswith(("state", "pid", "last exit"))] or ["serviço NÃO instalado (rode: bash instalar_mac.sh)"]
+        L += ["", "== Serviço do macOS (launchd) =="] + ["  " + x for x in linhas]
+        L += ["", "== Processos do agente =="] + ["  " + x for x in (_cmd(["pgrep", "-fl", "agente_email"]).splitlines() or ["nenhum"])]
     return "\n".join(L)

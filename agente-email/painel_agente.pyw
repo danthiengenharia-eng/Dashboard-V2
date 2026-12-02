@@ -37,7 +37,18 @@ def comando(nome):
     raiz.after(1500, atualizar)
 
 
-SEM_JANELA = 0x08000000
+WINDOWS = os.name == "nt"
+SEM_JANELA = 0x08000000 if WINDOWS else 0
+ROTULO_MAC = "com.danthi.agente-email"
+
+
+def abrir(caminho):
+    if not Path(caminho).exists():
+        return
+    if WINDOWS:
+        os.startfile(caminho)
+    else:
+        subprocess.Popen(["open", str(caminho)])
 
 
 def ligar():
@@ -47,6 +58,17 @@ def ligar():
         info.config(text="O agente já está online.")
         return
     import shutil
+    if not WINDOWS:
+        plist = Path.home() / "Library" / "LaunchAgents" / f"{ROTULO_MAC}.plist"
+        if plist.exists():                      # instalado como serviço: o macOS liga e mantém ligado
+            subprocess.Popen(["launchctl", "kickstart", "-k", f"gui/{os.getuid()}/{ROTULO_MAC}"])
+        else:
+            venv = BASE / ".venv" / "bin" / "python"
+            exe = venv if venv.exists() else Path(shutil.which("python3") or sys.executable)
+            subprocess.Popen([str(exe), "-m", "agente_email", "--loop"], cwd=str(BASE), start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        raiz.after(4000, atualizar)
+        return
     achado = shutil.which("pythonw")          # o mesmo Python do terminal, onde os módulos foram instalados
     exe = Path(achado) if achado else Path(sys.executable).with_name("pythonw.exe")
     exe = exe if exe.exists() else Path(sys.executable)
@@ -62,6 +84,13 @@ def parar():
 
 def forcar_parada():
     """Encerra só o processo do agente de e-mail (não toca nos outros agentes)."""
+    if not WINDOWS:
+        plist = Path.home() / "Library" / "LaunchAgents" / f"{ROTULO_MAC}.plist"
+        if plist.exists():                      # serviço com KeepAlive: precisa tirar do launchd, senão ele religa
+            subprocess.Popen(["launchctl", "bootout", f"gui/{os.getuid()}/{ROTULO_MAC}"])
+        subprocess.Popen(["pkill", "-f", "agente_email"])
+        raiz.after(3000, atualizar)
+        return
     ps = ("Get-CimInstance Win32_Process -Filter \"Name='python.exe' or Name='pythonw.exe'\" | "
           "Where-Object { $_.CommandLine -like '*agente_email*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }")
     subprocess.Popen(["powershell", "-NoProfile", "-Command", ps], creationflags=SEM_JANELA)
@@ -76,8 +105,8 @@ for texto, f in (("Pausar", lambda: comando("pausar")), ("Retomar", lambda: coma
 botoes2 = tk.Frame(raiz)
 botoes2.pack(fill="x")
 for texto, f in (("Ligar agente", ligar), ("Parar agente", parar), ("Forçar parada", forcar_parada),
-                 ("Abrir log", lambda: os.startfile(SAIDA / "agente.log") if (SAIDA / "agente.log").exists() else None),
-                 ("Pasta saida", lambda: os.startfile(SAIDA) if SAIDA.exists() else None)):
+                 ("Abrir log", lambda: abrir(SAIDA / "agente.log")),
+                 ("Pasta saida", lambda: abrir(SAIDA))):
     tk.Button(botoes2, text=texto, command=f, width=11).pack(side="left", padx=2, pady=2)
 
 
