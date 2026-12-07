@@ -9621,14 +9621,32 @@ function _compFoto(){
     inp.click();
   });
 }
-function _compImagem(arq){            // reduz para no máx. 2000 px e devolve {url,w,h} em JPEG
+function _compImagem(arq){            // "digitaliza" a foto: tons de cinza, fundo branco por igual, texto escuro; JPEG até 2000 px
   return new Promise((res,rej)=>{
     const img=new Image(), u=URL.createObjectURL(arq);
     img.onload=()=>{
-      const k=Math.min(1,2000/Math.max(img.width,img.height));
-      const c=document.createElement('canvas'); c.width=Math.round(img.width*k); c.height=Math.round(img.height*k);
-      c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(u);
-      res({url:c.toDataURL('image/jpeg',0.82),w:c.width,h:c.height});
+      try{
+        const k=Math.min(1,2000/Math.max(img.width,img.height));
+        const w=Math.round(img.width*k), h=Math.round(img.height*k);
+        const c=document.createElement('canvas'); c.width=w; c.height=h;
+        const g=c.getContext('2d'); g.drawImage(img,0,0,w,h); URL.revokeObjectURL(u);
+        // fundo (iluminação) estimado borrando uma cópia pequena: corrige sombra e papel amarelado
+        const bw=Math.max(8,Math.round(w/24)), bh=Math.max(8,Math.round(h/24));
+        const b=document.createElement('canvas'); b.width=bw; b.height=bh;
+        const bg=b.getContext('2d'); bg.filter='blur(2px)'; bg.drawImage(c,0,0,bw,bh);
+        const f=document.createElement('canvas'); f.width=w; f.height=h;
+        const fg=f.getContext('2d'); fg.imageSmoothingEnabled=true; fg.drawImage(b,0,0,w,h);
+        const D=g.getImageData(0,0,w,h), F=fg.getImageData(0,0,w,h).data, d=D.data;
+        for(let i=0;i<d.length;i+=4){
+          const l=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
+          const fb=Math.max(1,0.299*F[i]+0.587*F[i+1]+0.114*F[i+2]);
+          let v=Math.min(1,l/fb);                       // 1 = papel
+          v=v>0.88?1:Math.pow(v/0.88,1.8);              // papel branco, tinta mais escura
+          const o=Math.round(v*255); d[i]=d[i+1]=d[i+2]=o;
+        }
+        g.putImageData(D,0,0);
+        res({url:c.toDataURL('image/jpeg',0.85),w,h});
+      }catch(e){rej(e);}
     };
     img.onerror=()=>rej(new Error('Não consegui ler a foto.'));
     img.src=u;
@@ -9696,9 +9714,9 @@ async function digitalizarComprovante(r){
         {method:'POST',headers:{Authorization:'Bearer '+TOKEN},body:form});
     }
     if(!res.ok) throw new Error('Erro no envio: '+(await res.text()).slice(0,120));
-    showToast('✅ Comprovante de vistoria salvo em 04 - Produtos ('+paginas.length+' página(s)).');
+    showToast('✅ Comprovante salvo');alert('✅ Comprovante de vistoria salvo em PDF na pasta 04 - Produtos ('+paginas.length+' página(s)).');
   }catch(e){
-    showToast('❌ '+e.message); console.error(e);
+    showToast('❌ '+e.message); console.error(e); alert('❌ O comprovante NÃO foi salvo: '+e.message);
   }
 }
 
