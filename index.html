@@ -9621,31 +9621,28 @@ function _compFoto(){
     inp.click();
   });
 }
-function _compImagem(arq){            // "digitaliza" a foto: tons de cinza, fundo branco por igual, texto escuro; JPEG até 2000 px
+function _compImagem(arq){            // "digitaliza" a foto em cores: fundo branco por igual, sem sombra; JPEG até 3200 px
   return new Promise((res,rej)=>{
     const img=new Image(), u=URL.createObjectURL(arq);
     img.onload=()=>{
       try{
-        const k=Math.min(1,2000/Math.max(img.width,img.height));
+        const k=Math.min(1,3200/Math.max(img.width,img.height));
         const w=Math.round(img.width*k), h=Math.round(img.height*k);
         const c=document.createElement('canvas'); c.width=w; c.height=h;
         const g=c.getContext('2d'); g.drawImage(img,0,0,w,h); URL.revokeObjectURL(u);
-        // fundo (iluminação) estimado borrando uma cópia pequena: corrige sombra e papel amarelado
-        const bw=Math.max(8,Math.round(w/24)), bh=Math.max(8,Math.round(h/24));
-        const b=document.createElement('canvas'); b.width=bw; b.height=bh;
-        const bg=b.getContext('2d'); bg.filter='blur(2px)'; bg.drawImage(c,0,0,bw,bh);
-        const f=document.createElement('canvas'); f.width=w; f.height=h;
-        const fg=f.getContext('2d'); fg.imageSmoothingEnabled=true; fg.drawImage(b,0,0,w,h);
-        const D=g.getImageData(0,0,w,h), F=fg.getImageData(0,0,w,h).data, d=D.data;
-        for(let i=0;i<d.length;i+=4){
-          const l=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
-          const fb=Math.max(1,0.299*F[i]+0.587*F[i+1]+0.114*F[i+2]);
-          let v=Math.min(1,l/fb);                       // 1 = papel
-          v=v>0.88?1:Math.pow(v/0.88,1.8);              // papel branco, tinta mais escura
-          const o=Math.round(v*255); d[i]=d[i+1]=d[i+2]=o;
-        }
+        // ajuste suave e global (mantém cores e nitidez): branco do papel no percentil 97, preto no 1,
+        // mesmo ganho nos 3 canais (não muda a cor da caneta nem dos carimbos)
+        const D=g.getImageData(0,0,w,h), d=D.data, hist=new Uint32Array(256);
+        for(let i=0;i<d.length;i+=16) hist[Math.round(0.299*d[i]+0.587*d[i+1]+0.114*d[i+2])]++;
+        let tot=0; for(const n of hist) tot+=n;
+        const perc=q=>{let a2=0;for(let v=0;v<256;v++){a2+=hist[v];if(a2>=tot*q)return v;}return 255;};
+        const preto=Math.min(60,perc(0.01)), branco=Math.max(preto+60,Math.min(255,perc(0.97)));
+        const esc=255/(branco-preto);
+        const lut=new Uint8ClampedArray(256);
+        for(let v=0;v<256;v++){ let x=Math.min(1,Math.max(0,(v-preto)*esc/255)); x=x<0.5?Math.pow(x*2,1.1)/2:x; lut[v]=Math.round(x*255); }
+        for(let i=0;i<d.length;i+=4){ d[i]=lut[d[i]]; d[i+1]=lut[d[i+1]]; d[i+2]=lut[d[i+2]]; }
         g.putImageData(D,0,0);
-        res({url:c.toDataURL('image/jpeg',0.85),w,h});
+        res({url:c.toDataURL('image/jpeg',0.92),w,h});
       }catch(e){rej(e);}
     };
     img.onerror=()=>rej(new Error('Não consegui ler a foto.'));
@@ -9688,6 +9685,144 @@ function _compPergunta(texto,sim,nao){  // pergunta na própria página (o confi
   });
 }
 function _compTempo(prom,ms,msg){return Promise.race([prom,new Promise((_,rej)=>setTimeout(()=>rej(new Error(msg)),ms))]);}
+// ── Digitalização estilo scanner (07/12/2026): bordas da folha, ajuste dos 4 cantos, perspectiva e realce em cores.
+// Usa OpenCV.js (biblioteca do navegador, carregada só quando o botão é usado; fica no cache do celular).
+// Sem OpenCV (sem internet boa), cai no ajuste simples de _compImagem.
+let _CV=null;     // guarda {cv}: o módulo do OpenCV é "thenable" e não pode ser devolvido direto por uma Promise
+function _compCV(){
+  if(_CV) return _CV;
+  _CV=new Promise((res,rej)=>{
+    const sc=document.createElement('script'); sc.async=true; sc.src='https://docs.opencv.org/4.10.0/opencv.js';
+    sc.onload=()=>{ let n=0; const t=setInterval(()=>{
+      if(window.cv&&window.cv.Mat){ clearInterval(t); res({cv:window.cv}); }
+      else if(++n>160){ clearInterval(t); _CV=null; rej(new Error('OpenCV não iniciou')); } },250); };
+    sc.onerror=()=>{ _CV=null; rej(new Error('sem OpenCV')); };
+    document.head.appendChild(sc);
+  });
+  return _CV;
+}
+function _compCanvas(arq,max){
+  return new Promise((res,rej)=>{
+    const img=new Image(), u=URL.createObjectURL(arq);
+    img.onload=()=>{ const k=Math.min(1,max/Math.max(img.width,img.height));
+      const c=document.createElement('canvas'); c.width=Math.round(img.width*k); c.height=Math.round(img.height*k);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(u); res(c); };
+    img.onerror=()=>rej(new Error('Não consegui ler a foto.'));
+    img.src=u;
+  });
+}
+function _compOrdenar(p){                 // [sup-esq, sup-dir, inf-dir, inf-esq]
+  const s=p.map(q=>q.x+q.y), d=p.map(q=>q.x-q.y);
+  return [p[s.indexOf(Math.min(...s))],p[d.indexOf(Math.max(...d))],p[s.indexOf(Math.max(...s))],p[d.indexOf(Math.min(...d))]];
+}
+function _compDetectar(cv,canvas){        // cantos da folha (maior quadrilátero claro); null se não achar
+  const k=Math.min(1,900/Math.max(canvas.width,canvas.height));
+  const pq=document.createElement('canvas'); pq.width=Math.round(canvas.width*k); pq.height=Math.round(canvas.height*k);
+  pq.getContext('2d').drawImage(canvas,0,0,pq.width,pq.height);
+  const src=cv.imread(pq), g=new cv.Mat(), ed=new cv.Mat(), cont=new cv.MatVector(), hier=new cv.Mat();
+  let melhor=null, area=0;
+  try{
+    cv.cvtColor(src,g,cv.COLOR_RGBA2GRAY);
+    cv.GaussianBlur(g,g,new cv.Size(5,5),0);
+    cv.Canny(g,ed,40,120);
+    const ker=cv.getStructuringElement(cv.MORPH_RECT,new cv.Size(5,5));
+    cv.dilate(ed,ed,ker); ker.delete();
+    cv.findContours(ed,cont,hier,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE);
+    const minA=pq.width*pq.height*0.2;
+    for(let i=0;i<cont.size();i++){
+      const c=cont.get(i), per=cv.arcLength(c,true), ap=new cv.Mat();
+      cv.approxPolyDP(c,ap,0.02*per,true);
+      const a=Math.abs(cv.contourArea(ap));
+      if(ap.rows===4&&a>minA&&a>area&&cv.isContourConvex(ap)){
+        area=a; melhor=[]; for(let j=0;j<4;j++) melhor.push({x:ap.data32S[j*2]/k,y:ap.data32S[j*2+1]/k});
+      }
+      ap.delete(); c.delete();
+    }
+  }finally{ src.delete(); g.delete(); ed.delete(); cont.delete(); hier.delete(); }
+  return melhor?_compOrdenar(melhor):null;
+}
+function _compEditor(canvas,pts){         // tela cheia: arrastar os 4 cantos. Devolve pts, 'refazer' ou 'inteira'
+  return new Promise(res=>{
+    const fundo=document.createElement('div');
+    fundo.style.cssText='position:fixed;inset:0;background:#111;z-index:99999;display:flex;flex-direction:column;touch-action:none';
+    const topo=document.createElement('div'); topo.textContent='Arraste os cantos até as bordas da folha';
+    topo.style.cssText='color:#fff;text-align:center;padding:10px;font-size:15px';
+    const cv2=document.createElement('canvas'); cv2.style.cssText='flex:1;width:100%;min-height:0;touch-action:none';
+    const barra=document.createElement('div'); barra.style.cssText='display:flex;gap:8px;padding:10px';
+    const bt=(t,cor,fn)=>{const b=document.createElement('button'); b.textContent=t;
+      b.style.cssText='flex:1;padding:13px 6px;border:0;border-radius:8px;font-size:15px;color:#fff;background:'+cor; b.onclick=fn; barra.appendChild(b);};
+    fundo.append(topo,cv2,barra); document.body.appendChild(fundo);
+    const dpr=window.devicePixelRatio||1; let esc=1, ox=0, oy=0, arr=-1;
+    const P=pts.map(q=>({x:q.x,y:q.y}));
+    const desenhar=()=>{
+      const W=cv2.clientWidth, H=cv2.clientHeight; cv2.width=W*dpr; cv2.height=H*dpr;
+      const g=cv2.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
+      esc=Math.min((W-30)/canvas.width,(H-30)/canvas.height); ox=(W-canvas.width*esc)/2; oy=(H-canvas.height*esc)/2;
+      g.drawImage(canvas,ox,oy,canvas.width*esc,canvas.height*esc);
+      g.beginPath(); P.forEach((q,i)=>{const x=ox+q.x*esc,y=oy+q.y*esc; i?g.lineTo(x,y):g.moveTo(x,y);}); g.closePath();
+      g.fillStyle='rgba(30,144,255,.18)'; g.fill(); g.strokeStyle='#1e90ff'; g.lineWidth=2.5; g.stroke();
+      P.forEach(q=>{g.beginPath(); g.arc(ox+q.x*esc,oy+q.y*esc,13,0,7); g.fillStyle='rgba(255,255,255,.9)'; g.fill(); g.strokeStyle='#1e90ff'; g.lineWidth=3; g.stroke();});
+    };
+    const pos=e=>{const r=cv2.getBoundingClientRect(); return {x:(e.clientX-r.left-ox)/esc,y:(e.clientY-r.top-oy)/esc};};
+    cv2.addEventListener('pointerdown',e=>{const q=pos(e); let m=1e9; P.forEach((c,i)=>{const d=Math.hypot(c.x-q.x,c.y-q.y); if(d<m){m=d;arr=i;}});
+      if(m*esc>60) arr=-1; else cv2.setPointerCapture(e.pointerId);});
+    cv2.addEventListener('pointermove',e=>{ if(arr<0) return; const q=pos(e);
+      P[arr].x=Math.min(canvas.width,Math.max(0,q.x)); P[arr].y=Math.min(canvas.height,Math.max(0,q.y)); desenhar(); });
+    cv2.addEventListener('pointerup',()=>{arr=-1;});
+    const fim=v=>{window.removeEventListener('resize',desenhar); fundo.remove(); res(v);};
+    window.addEventListener('resize',desenhar);
+    bt('↺ Refazer foto','#666',()=>fim('refazer'));
+    bt('▢ Folha inteira','#555',()=>{P.splice(0,4,{x:0,y:0},{x:canvas.width,y:0},{x:canvas.width,y:canvas.height},{x:0,y:canvas.height}); desenhar();});
+    bt('✓ Confirmar','#9C0404',()=>fim(P));
+    requestAnimationFrame(desenhar);
+  });
+}
+function _compRecortarRealcar(cv,canvas,pts){   // endireita a folha e aplica o realce em cores ("cor mágica")
+  const [a,b,c,d]=pts, L=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
+  let w=Math.max(L(a,b),L(d,c)), h=Math.max(L(a,d),L(b,c));
+  const k=Math.min(1.6,2480/Math.max(w,h)); w=Math.round(w*k); h=Math.round(h*k);   // ~300 dpi em A4
+  const src=cv.imread(canvas); let dst=new cv.Mat();
+  const M1=cv.matFromArray(4,1,cv.CV_32FC2,[a.x,a.y,b.x,b.y,c.x,c.y,d.x,d.y]);
+  const M2=cv.matFromArray(4,1,cv.CV_32FC2,[0,0,w,0,w,h,0,h]);
+  const T=cv.getPerspectiveTransform(M1,M2);
+  cv.warpPerspective(src,dst,T,new cv.Size(w,h),cv.INTER_CUBIC,cv.BORDER_REPLICATE);
+  src.delete(); M1.delete(); M2.delete(); T.delete();
+  { const m=Math.round(Math.min(w,h)*0.01);       // corta 1% das bordas (resto da mesa na linha do recorte)
+    const roi=dst.roi(new cv.Rect(m,m,w-2*m,h-2*m)); const tmp=roi.clone(); roi.delete(); dst.delete(); dst=tmp; }
+  // realce: cada canal dividido pelo próprio fundo (papel) -> branco limpo, sombra some, tinta e carimbo mantêm a cor
+  const rgb=new cv.Mat(); cv.cvtColor(dst,rgb,cv.COLOR_RGBA2RGB); dst.delete();
+  const ch=new cv.MatVector(); cv.split(rgb,ch);
+  const ker=cv.getStructuringElement(cv.MORPH_RECT,new cv.Size(9,9));
+  const saida=new cv.MatVector();
+  for(let i=0;i<3;i++){
+    const x=ch.get(i), bg=new cv.Mat(), r=new cv.Mat();
+    cv.dilate(x,bg,ker); cv.medianBlur(bg,bg,31);
+    cv.divide(x,bg,r,250);                      // x/bg*250
+    cv.convertScaleAbs(r,r,1.08,-12);           // contraste leve
+    saida.push_back(r); x.delete(); bg.delete(); r.delete();
+  }
+  ker.delete(); ch.delete();
+  const fim=new cv.Mat(); cv.merge(saida,fim); saida.delete(); rgb.delete();
+  const hsv=new cv.Mat(); cv.cvtColor(fim,hsv,cv.COLOR_RGB2HSV);       // um pouco mais de cor (caneta azul)
+  const hv=new cv.MatVector(); cv.split(hsv,hv); const sat=hv.get(1); cv.convertScaleAbs(sat,sat,1.25,0);
+  hv.set(1,sat); cv.merge(hv,hsv); cv.cvtColor(hsv,fim,cv.COLOR_HSV2RGB); sat.delete(); hv.delete(); hsv.delete();
+  const out=document.createElement('canvas'); cv.imshow(out,fim); fim.delete();
+  return {url:out.toDataURL('image/jpeg',0.9),w:out.width,h:out.height};
+}
+async function _compPagina(arq){          // uma página: scanner completo, ou ajuste simples se o OpenCV não vier
+  let cv=null;
+  try{ showToast('⏳ Preparando o scanner...'); cv=(await _compTempo(_compCV(),40000,'scanner indisponível')).cv; }catch(e){ cv=null; }
+  if(!cv){ showToast('Scanner indisponível: usando ajuste simples.'); return _compImagem(arq); }
+  const canvas=await _compCanvas(arq,3000);
+  let pts=null; try{ pts=_compDetectar(cv,canvas); }catch(e){ console.warn(e); }
+  if(!pts){ const mx=canvas.width*0.05, my=canvas.height*0.05;
+    pts=[{x:mx,y:my},{x:canvas.width-mx,y:my},{x:canvas.width-mx,y:canvas.height-my},{x:mx,y:canvas.height-my}]; }
+  const esc=await _compEditor(canvas,pts);
+  if(esc==='refazer') return 'refazer';
+  showToast('⏳ Digitalizando...');
+  await new Promise(r=>setTimeout(r,50));
+  return _compRecortarRealcar(cv,canvas,_compOrdenar(esc));
+}
 async function digitalizarComprovante(r){
   if(!AUTH){showToast('Entre com Google primeiro.');return;}
   if(!r){showToast('Nenhuma OS selecionada.');return;}
@@ -9697,7 +9832,9 @@ async function digitalizarComprovante(r){
       const arq=await _compFoto();
       if(!arq) break;
       showToast('⏳ Preparando página '+(paginas.length+1)+'...');
-      paginas.push(await _compTempo(_compImagem(arq),45000,'a foto demorou demais para ser processada (tente de novo ou com menos luz estourada)'));
+      const pg=await _compPagina(arq);
+      if(pg==='refazer') continue;
+      paginas.push(pg);
       if(!await _compPergunta('Página '+paginas.length+' digitalizada.','📷 Fotografar outra página','✅ Concluir e salvar em PDF')) break;
     }
     if(!paginas.length){showToast('Nenhuma foto: nada foi salvo.');return;}
