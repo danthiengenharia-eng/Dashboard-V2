@@ -2186,6 +2186,13 @@ body:not(.light-mode) .badge.st-vistoriada{background:rgba(234,179,8,.18) !impor
         </select>
       </div>
       <div class="df">
+        <div class="dl">Imóvel novo ou usado</div>
+        <div class="dv" id="d-cat"></div>
+        <select class="dv-input" id="e-cat" data-field="categoria" data-col="AI">
+          <option value=""></option><option>Novo</option><option>Usado</option>
+        </select>
+      </div>
+      <div class="df">
         <div class="dl">Área</div>
         <div class="dv" id="d-area"></div>
         <input class="dv-input" id="e-area" type="text" data-field="area" data-col="K">
@@ -4083,13 +4090,13 @@ function openD(idx){
   if(window.ANALISE)ANALISE.abrir(r);
   // Fill display values
   setDV('d-end',titleCase(r.end));setDV('d-bairro',titleCase(r.bairro));setDV('d-mun',`${titleCase(nMun(r.mun))} / ${poloNome(r.polo)}`);setDV('d-cep',r.cep);setDV('d-polo',poloNome(r.polo));
-  setDV('d-tip',r.tip);setDV('d-area',fmtArea(r.area));setDV('d-vaval',brl(r.va));setDV('d-rsm2',rsm2(r));
+  setDV('d-tip',r.tip);setDV('d-cat',r.categoria||'Não informado');setDV('d-area',fmtArea(r.area));setDV('d-vaval',brl(r.va));setDV('d-rsm2',rsm2(r));
   setDV('d-siopi',r.siopi);setDV('d-ent',r.ent);setDV('d-mes',r.mes);setDV('d-rev',r.rev?`${r.abr} → ${r.prz}`:'Sem revisão');
   setDV('d-vos',brl(r.vos));setDV('d-vd',brl(r.vd));setDV('d-vt',brl(r.vt));setDV('d-atv',r.atv);setDV('d-tv', r.tv || 'Interna');
   const isEsp=r.mun.includes('(Deslocamento especial)');setDV('d-esp',isEsp?'Sim':'Não');setEI('e-esp',isEsp?'1':'0');
   // Fill edit inputs
   setEI('e-end',r.end);setEI('e-bairro',r.bairro);setEI('e-mun',titleCase(nMun(r.mun)));setEI('e-cep',r.cep);setEI('e-polo',poloNome(r.polo));
-  setEI('e-tip',r.tip);setEI('e-area',r.area);setEI('e-vaval',r.va||'');
+  setEI('e-tip',r.tip);{const sc=document.getElementById('e-cat'),vc=r.categoria||'';if(sc&&vc&&![...sc.options].some(o=>o.value===vc)){const o=document.createElement('option');o.textContent=vc;sc.appendChild(o);}setEI('e-cat',vc);}setEI('e-area',r.area);setEI('e-vaval',r.va||'');
   // Popula o select de mês (uma vez) com as opções padronizadas usadas em todo o app.
   // Se o valor da OS estiver num formato antigo não previsto, adiciona como opção extra
   // para evitar perder o valor ao abrir/salvar.
