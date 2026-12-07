@@ -9673,6 +9673,21 @@ async function _compPastaProdutos(r){
   if(!m) throw new Error('Pasta "04 - Produtos" não encontrada na OS');
   return m.id;
 }
+function _compPergunta(texto,sim,nao){  // pergunta na própria página (o confirm() some ou trava em alguns celulares depois da câmera)
+  return new Promise(res=>{
+    const fundo=document.createElement('div');
+    fundo.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
+    const cx=document.createElement('div');
+    cx.style.cssText='background:#fff;color:#222;border-radius:12px;padding:18px;max-width:360px;width:100%;font-size:16px;box-shadow:0 8px 30px rgba(0,0,0,.4)';
+    const p=document.createElement('div'); p.textContent=texto; p.style.marginBottom='14px'; cx.appendChild(p);
+    const bt=(t,v,cor)=>{const b=document.createElement('button'); b.textContent=t;
+      b.style.cssText='display:block;width:100%;padding:12px;margin-top:8px;border:0;border-radius:8px;font-size:16px;color:#fff;background:'+cor;
+      b.onclick=()=>{fundo.remove();res(v);}; cx.appendChild(b);};
+    bt(sim,true,'#9C0404'); if(nao) bt(nao,false,'#666');
+    fundo.appendChild(cx); document.body.appendChild(fundo);
+  });
+}
+function _compTempo(prom,ms,msg){return Promise.race([prom,new Promise((_,rej)=>setTimeout(()=>rej(new Error(msg)),ms))]);}
 async function digitalizarComprovante(r){
   if(!AUTH){showToast('Entre com Google primeiro.');return;}
   if(!r){showToast('Nenhuma OS selecionada.');return;}
@@ -9682,8 +9697,8 @@ async function digitalizarComprovante(r){
       const arq=await _compFoto();
       if(!arq) break;
       showToast('⏳ Preparando página '+(paginas.length+1)+'...');
-      paginas.push(await _compImagem(arq));
-      if(!confirm('Página '+paginas.length+' fotografada. Fotografar outra página da ficha?')) break;
+      paginas.push(await _compTempo(_compImagem(arq),45000,'a foto demorou demais para ser processada (tente de novo ou com menos luz estourada)'));
+      if(!await _compPergunta('Página '+paginas.length+' digitalizada.','📷 Fotografar outra página','✅ Concluir e salvar em PDF')) break;
     }
     if(!paginas.length){showToast('Nenhuma foto: nada foi salvo.');return;}
     const {jsPDF}=window.jspdf;
@@ -9696,14 +9711,14 @@ async function digitalizarComprovante(r){
     });
     doc.setProperties({title:'Comprovante de vistoria '+(r.osp||r.os||'')});
     const blob=doc.output('blob');
-    showToast('⏳ Localizando a pasta da OS no Drive...');
+    showToast('⏳ Salvando no Drive...');
     const destino=await _compPastaProdutos(r);
     const q=encodeURIComponent(`'${destino}' in parents and name='${COMP_NOME}' and trashed=false`);
     const ex=await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&supportsAllDrives=true&includeItemsFromAllDrives=true`,
       {headers:{Authorization:'Bearer '+TOKEN}}).then(x=>x.json()).then(j=>(j.files||[])[0]).catch(()=>null);
     let res;
     if(ex){
-      if(!confirm('Já existe um "'+COMP_NOME+'" nesta OS. Substituir pelo novo?')){showToast('Mantido o comprovante anterior.');return;}
+      if(!await _compPergunta('Já existe um "'+COMP_NOME+'" nesta OS. Substituir pelo novo?','Substituir','Manter o anterior')){showToast('Mantido o comprovante anterior.');return;}
       res=await fetch(`https://www.googleapis.com/upload/drive/v3/files/${ex.id}?uploadType=media&supportsAllDrives=true`,
         {method:'PATCH',headers:{Authorization:'Bearer '+TOKEN,'Content-Type':'application/pdf'},body:blob});
     }else{
@@ -9714,9 +9729,9 @@ async function digitalizarComprovante(r){
         {method:'POST',headers:{Authorization:'Bearer '+TOKEN},body:form});
     }
     if(!res.ok) throw new Error('Erro no envio: '+(await res.text()).slice(0,120));
-    showToast('✅ Comprovante salvo');alert('✅ Comprovante de vistoria salvo em PDF na pasta 04 - Produtos ('+paginas.length+' página(s)).');
+    showToast('✅ Comprovante salvo');await _compPergunta('✅ Comprovante de vistoria salvo em PDF na pasta 04 - Produtos ('+paginas.length+' página(s)).','OK');
   }catch(e){
-    showToast('❌ '+e.message); console.error(e); alert('❌ O comprovante NÃO foi salvo: '+e.message);
+    showToast('❌ '+e.message); console.error(e); _compPergunta('❌ O comprovante NÃO foi salvo: '+e.message,'OK');
   }
 }
 
