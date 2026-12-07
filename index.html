@@ -9715,31 +9715,47 @@ function _compOrdenar(p){                 // [sup-esq, sup-dir, inf-dir, inf-esq
   const s=p.map(q=>q.x+q.y), d=p.map(q=>q.x-q.y);
   return [p[s.indexOf(Math.min(...s))],p[d.indexOf(Math.max(...d))],p[s.indexOf(Math.max(...s))],p[d.indexOf(Math.min(...d))]];
 }
-function _compDetectar(cv,canvas){        // cantos da folha (maior quadrilátero claro); null se não achar
+function _compDetectar(cv,canvas){        // cantos da folha; tenta bordas (Canny) e depois papel claro (Otsu); null se não achar
   const k=Math.min(1,900/Math.max(canvas.width,canvas.height));
   const pq=document.createElement('canvas'); pq.width=Math.round(canvas.width*k); pq.height=Math.round(canvas.height*k);
   pq.getContext('2d').drawImage(canvas,0,0,pq.width,pq.height);
-  const src=cv.imread(pq), g=new cv.Mat(), ed=new cv.Mat(), cont=new cv.MatVector(), hier=new cv.Mat();
-  let melhor=null, area=0;
-  try{
-    cv.cvtColor(src,g,cv.COLOR_RGBA2GRAY);
-    cv.GaussianBlur(g,g,new cv.Size(5,5),0);
-    cv.Canny(g,ed,40,120);
-    const ker=cv.getStructuringElement(cv.MORPH_RECT,new cv.Size(5,5));
-    cv.dilate(ed,ed,ker); ker.delete();
-    cv.findContours(ed,cont,hier,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE);
-    const minA=pq.width*pq.height*0.2;
+  const src=cv.imread(pq), g=new cv.Mat(); cv.cvtColor(src,g,cv.COLOR_RGBA2GRAY); src.delete();
+  cv.GaussianBlur(g,g,new cv.Size(5,5),0);
+  const area=pq.width*pq.height;
+  const quad=(bin)=>{                     // maior contorno grande: quadrilátero aproximado (ou retângulo mínimo)
+    const cont=new cv.MatVector(), hier=new cv.Mat(); let melhor=null, mA=0;
+    cv.findContours(bin,cont,hier,cv.RETR_EXTERNAL,cv.CHAIN_APPROX_SIMPLE);
     for(let i=0;i<cont.size();i++){
-      const c=cont.get(i), per=cv.arcLength(c,true), ap=new cv.Mat();
-      cv.approxPolyDP(c,ap,0.02*per,true);
-      const a=Math.abs(cv.contourArea(ap));
-      if(ap.rows===4&&a>minA&&a>area&&cv.isContourConvex(ap)){
-        area=a; melhor=[]; for(let j=0;j<4;j++) melhor.push({x:ap.data32S[j*2]/k,y:ap.data32S[j*2+1]/k});
+      const c=cont.get(i), a=Math.abs(cv.contourArea(c));
+      if(a>area*0.25&&a>mA){
+        const hull=new cv.Mat(); cv.convexHull(c,hull,false,true);
+        const per=cv.arcLength(hull,true); let pts=null;
+        for(const eps of [0.02,0.03,0.04,0.06]){
+          const ap=new cv.Mat(); cv.approxPolyDP(hull,ap,eps*per,true);
+          if(ap.rows===4){ pts=[]; for(let j=0;j<4;j++) pts.push({x:ap.data32S[j*2],y:ap.data32S[j*2+1]}); }
+          ap.delete(); if(pts) break;
+        }
+        if(!pts){ const r=cv.minAreaRect(hull), v=cv.RotatedRect.points(r); pts=v.map(q=>({x:q.x,y:q.y})); }
+        hull.delete(); mA=a; melhor=pts;
       }
-      ap.delete(); c.delete();
+      c.delete();
     }
-  }finally{ src.delete(); g.delete(); ed.delete(); cont.delete(); hier.delete(); }
-  return melhor?_compOrdenar(melhor):null;
+    cont.delete(); hier.delete(); return melhor;
+  };
+  let pts=null;
+  try{
+    const ed=new cv.Mat(); cv.Canny(g,ed,30,100);
+    const ker=cv.getStructuringElement(cv.MORPH_RECT,new cv.Size(7,7)); cv.dilate(ed,ed,ker);
+    pts=quad(ed); ed.delete();
+    if(!pts){
+      const th=new cv.Mat(); cv.threshold(g,th,0,255,cv.THRESH_BINARY+cv.THRESH_OTSU);
+      cv.morphologyEx(th,th,cv.MORPH_CLOSE,ker); pts=quad(th); th.delete();
+    }
+    ker.delete();
+  }finally{ g.delete(); }
+  if(!pts) return null;
+  pts=pts.map(q=>({x:Math.min(canvas.width,Math.max(0,q.x/k)),y:Math.min(canvas.height,Math.max(0,q.y/k))}));
+  return _compOrdenar(pts);
 }
 function _compEditor(canvas,pts){         // tela cheia: arrastar os 4 cantos. Devolve pts, 'refazer' ou 'inteira'
   return new Promise(res=>{
@@ -9789,23 +9805,23 @@ function _compRecortarRealcar(cv,canvas,pts){   // endireita a folha e aplica o 
   src.delete(); M1.delete(); M2.delete(); T.delete();
   { const m=Math.round(Math.min(w,h)*0.01);       // corta 1% das bordas (resto da mesa na linha do recorte)
     const roi=dst.roi(new cv.Rect(m,m,w-2*m,h-2*m)); const tmp=roi.clone(); roi.delete(); dst.delete(); dst=tmp; }
-  // realce: cada canal dividido pelo próprio fundo (papel) -> branco limpo, sombra some, tinta e carimbo mantêm a cor
+  // realce fiel (como scanner): só corrige a ILUMINAÇÃO, medida em escala grande (uns 10% da folha), para não
+  // confundir campos cinza e faixas coloridas com sombra. Mesmo ganho nos 3 canais: cores não mudam.
   const rgb=new cv.Mat(); cv.cvtColor(dst,rgb,cv.COLOR_RGBA2RGB); dst.delete();
-  const ch=new cv.MatVector(); cv.split(rgb,ch);
-  const ker=cv.getStructuringElement(cv.MORPH_RECT,new cv.Size(9,9));
-  const saida=new cv.MatVector();
-  for(let i=0;i<3;i++){
-    const x=ch.get(i), bg=new cv.Mat(), r=new cv.Mat();
-    cv.dilate(x,bg,ker); cv.medianBlur(bg,bg,31);
-    cv.divide(x,bg,r,250);                      // x/bg*250
-    cv.convertScaleAbs(r,r,1.08,-12);           // contraste leve
-    saida.push_back(r); x.delete(); bg.delete(); r.delete();
+  const cinza=new cv.Mat(); cv.cvtColor(rgb,cinza,cv.COLOR_RGB2GRAY);
+  const f=8, pq=new cv.Mat(); cv.resize(cinza,pq,new cv.Size(Math.max(8,Math.round(cinza.cols/f)),Math.max(8,Math.round(cinza.rows/f))),0,0,cv.INTER_AREA);
+  const kk=Math.max(3,Math.round(Math.min(pq.cols,pq.rows)*0.10))|1;
+  const ker=cv.getStructuringElement(cv.MORPH_ELLIPSE,new cv.Size(kk,kk));
+  cv.dilate(pq,pq,ker); ker.delete();
+  cv.GaussianBlur(pq,pq,new cv.Size(kk,kk),0);
+  const luz=new cv.Mat(); cv.resize(pq,luz,new cv.Size(cinza.cols,cinza.rows),0,0,cv.INTER_LINEAR); pq.delete(); cinza.delete();
+  const LZ=luz.data, R=rgb.data;
+  for(let i=0,j=0;i<LZ.length;i++,j+=3){
+    const g=Math.min(1.6,242/Math.max(60,LZ[i]));      // papel vai a ~242 (branco sem estourar), ganho limitado
+    for(let c2=0;c2<3;c2++){ let v=R[j+c2]*g; v=v>242?242+(v-242)*0.25:v; R[j+c2]=v>255?255:v; }
   }
-  ker.delete(); ch.delete();
-  const fim=new cv.Mat(); cv.merge(saida,fim); saida.delete(); rgb.delete();
-  const hsv=new cv.Mat(); cv.cvtColor(fim,hsv,cv.COLOR_RGB2HSV);       // um pouco mais de cor (caneta azul)
-  const hv=new cv.MatVector(); cv.split(hsv,hv); const sat=hv.get(1); cv.convertScaleAbs(sat,sat,1.25,0);
-  hv.set(1,sat); cv.merge(hv,hsv); cv.cvtColor(hsv,fim,cv.COLOR_HSV2RGB); sat.delete(); hv.delete(); hsv.delete();
+  luz.delete();
+  const fim=new cv.Mat(); cv.convertScaleAbs(rgb,fim,1.06,-8); rgb.delete();   // contraste leve, sem saturar
   const out=document.createElement('canvas'); cv.imshow(out,fim); fim.delete();
   return {url:out.toDataURL('image/jpeg',0.9),w:out.width,h:out.height};
 }
