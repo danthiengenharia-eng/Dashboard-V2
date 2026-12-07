@@ -2278,7 +2278,8 @@ body:not(.light-mode) .badge.st-vistoriada{background:rgba(234,179,8,.18) !impor
     <div class="ds"><h3>Gerar Comprovante</h3>
       <button class="btn btn-p" onclick="gerarComprovante()" style="width:100%;padding:10px">📄 Gerar Comprovante de Vistoria</button>
       <button class="btn" onclick="if(COS)abrirFotoTab(COS)" style="width:100%;padding:10px;margin-top:8px">📷 Relatório Fotográfico</button>
-      <button class="btn" onclick="if(COS)abrirFichaTab(COS)" style="width:100%;padding:10px;margin-top:8px">📋 Ficha de Vistoria</button>
+      <button class="btn" onclick="if(COS)digitalizarComprovante(COS)" style="width:100%;padding:10px;margin-top:8px">📷 Comprovante de vistoria</button>
+      <input type="file" id="comp-cam" accept="image/*" capture="environment" style="display:none">
     </div>
 
     <div class="ds"><h3>SIMIL</h3>
@@ -9606,6 +9607,98 @@ async function gerarFichaPDF(){
     console.error(e);
   }finally{
     btn.disabled=false;
+  }
+}
+
+// ── Comprovante de vistoria (ficha de pesquisa assinada em papel, 07/12/2026) ─────────────
+// A CAIXA não aceita mais assinatura digital: fotografa a ficha (uma ou mais páginas), junta num PDF A4
+// e salva na subpasta de produtos da OS ("04 - Produtos") como "Comprovante de vistoria.pdf".
+const COMP_NOME='Comprovante de vistoria.pdf';
+function _compFoto(){
+  return new Promise(res=>{
+    const inp=document.getElementById('comp-cam'); inp.value='';
+    inp.onchange=()=>res(inp.files&&inp.files[0]||null);
+    inp.click();
+  });
+}
+function _compImagem(arq){            // reduz para no máx. 2000 px e devolve {url,w,h} em JPEG
+  return new Promise((res,rej)=>{
+    const img=new Image(), u=URL.createObjectURL(arq);
+    img.onload=()=>{
+      const k=Math.min(1,2000/Math.max(img.width,img.height));
+      const c=document.createElement('canvas'); c.width=Math.round(img.width*k); c.height=Math.round(img.height*k);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(u);
+      res({url:c.toDataURL('image/jpeg',0.82),w:c.width,h:c.height});
+    };
+    img.onerror=()=>rej(new Error('Não consegui ler a foto.'));
+    img.src=u;
+  });
+}
+async function _compPastaProdutos(r){
+  const _norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim();
+  const pf=mes2pasta(r.mes);
+  const pastasRaiz=await listarPastasFilhas(CFG.DID).catch(()=>[]);
+  let mesFolder=pastasRaiz.find(f=>_norm(f.name)===_norm(pf));
+  if(!mesFolder){
+    const partes=(r.mes||'').split('-');
+    if(partes.length===2){
+      const ano=partes[1].length===2?'20'+partes[1]:partes[1], mesNm=partes[0].toLowerCase(), mesNum=(MES_MAP||{})[mesNm]||'';
+      mesFolder=pastasRaiz.find(f=>{const n=_norm(f.name);return n.includes(ano)&&(n.includes(mesNm)||(mesNum&&(n.includes('-'+mesNum)||n.includes('/'+mesNum))));});
+    }
+  }
+  if(!mesFolder) throw new Error(`Pasta do mês "${pf}" não encontrada`);
+  const osFolder=await acharPastaOS(mesFolder.id,r);
+  if(!osFolder) throw new Error('Pasta da OS não encontrada no Drive');
+  const subs=await listarPastasFilhas(osFolder.id).catch(()=>[]);
+  const papel=(SUBP||[]).find(s=>s.role==='pdf');
+  const m=(papel&&subs.find(s=>_norm(s.name)===_norm(papel.nm)))||subs.find(s=>/^0?4\b/.test(s.name.trim()))||subs.find(s=>/produto/i.test(s.name));
+  if(!m) throw new Error('Pasta "04 - Produtos" não encontrada na OS');
+  return m.id;
+}
+async function digitalizarComprovante(r){
+  if(!AUTH){showToast('Entre com Google primeiro.');return;}
+  if(!r){showToast('Nenhuma OS selecionada.');return;}
+  try{
+    const paginas=[];
+    while(true){
+      const arq=await _compFoto();
+      if(!arq) break;
+      showToast('⏳ Preparando página '+(paginas.length+1)+'...');
+      paginas.push(await _compImagem(arq));
+      if(!confirm('Página '+paginas.length+' fotografada. Fotografar outra página da ficha?')) break;
+    }
+    if(!paginas.length){showToast('Nenhuma foto: nada foi salvo.');return;}
+    const {jsPDF}=window.jspdf;
+    const doc=new jsPDF({unit:'mm',format:'a4',orientation:'portrait'});
+    const W=doc.internal.pageSize.getWidth(), H=doc.internal.pageSize.getHeight(), mg=6;
+    paginas.forEach((p,i)=>{
+      if(i) doc.addPage();
+      const k=Math.min((W-2*mg)/p.w,(H-2*mg)/p.h), w=p.w*k, h=p.h*k;
+      doc.addImage(p.url,'JPEG',(W-w)/2,(H-h)/2,w,h);
+    });
+    doc.setProperties({title:'Comprovante de vistoria '+(r.osp||r.os||'')});
+    const blob=doc.output('blob');
+    showToast('⏳ Localizando a pasta da OS no Drive...');
+    const destino=await _compPastaProdutos(r);
+    const q=encodeURIComponent(`'${destino}' in parents and name='${COMP_NOME}' and trashed=false`);
+    const ex=await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&supportsAllDrives=true&includeItemsFromAllDrives=true`,
+      {headers:{Authorization:'Bearer '+TOKEN}}).then(x=>x.json()).then(j=>(j.files||[])[0]).catch(()=>null);
+    let res;
+    if(ex){
+      if(!confirm('Já existe um "'+COMP_NOME+'" nesta OS. Substituir pelo novo?')){showToast('Mantido o comprovante anterior.');return;}
+      res=await fetch(`https://www.googleapis.com/upload/drive/v3/files/${ex.id}?uploadType=media&supportsAllDrives=true`,
+        {method:'PATCH',headers:{Authorization:'Bearer '+TOKEN,'Content-Type':'application/pdf'},body:blob});
+    }else{
+      const form=new FormData();
+      form.append('metadata',new Blob([JSON.stringify({name:COMP_NOME,mimeType:'application/pdf',parents:[destino]})],{type:'application/json'}));
+      form.append('file',blob);
+      res=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true',
+        {method:'POST',headers:{Authorization:'Bearer '+TOKEN},body:form});
+    }
+    if(!res.ok) throw new Error('Erro no envio: '+(await res.text()).slice(0,120));
+    showToast('✅ Comprovante de vistoria salvo em 04 - Produtos ('+paginas.length+' página(s)).');
+  }catch(e){
+    showToast('❌ '+e.message); console.error(e);
   }
 }
 
