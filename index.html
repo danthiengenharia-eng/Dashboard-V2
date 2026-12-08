@@ -12294,7 +12294,8 @@ html.vg .toast{border-radius:999px !important;backdrop-filter:blur(30px);-webkit
 @media (min-width:1025px) and (max-width:1280px){
   html.vg.vg-2p .topbar{margin-right:min(470px,54vw) !important}
   html.vg.vg-2p .topbar .nav-ico>.tip,html.vg.vg-2p .topbar .split-wrap{display:none !important}
-  html.vg.vg-2p .topbar .nav-ico{padding:0 10px !important}
+  html.vg.vg-2p .topbar .nav-ico{padding:0 6px !important;min-width:44px !important}
+  html.vg.vg-2p .topbar{padding-left:72px !important;padding-right:100px !important;justify-content:space-evenly !important}
 }
 /* Celular e tablet: aviso dos agentes vai para a barra de cima (não cobre a lista) */
 @media (max-width:1024px){
@@ -12359,6 +12360,7 @@ body:not(.light-mode) .vg-seg button.on{background:rgba(255,255,255,.16)}
       var c2=c;
       if(p&&p.l){c2={};for(var x in c)c2[x]=c[x];c2.cor=p.l;c2.corEsc=c2.cor;}
       var r=origBrand.call(this,c2);
+      try{var L=p&&p.l?p.l:(c.cor||''),D=p&&p.d?p.d:(L?'color-mix(in srgb,'+L+' 50%,#fff)':'');if(L){document.body.style.setProperty('--vg-acc-l',L);document.body.style.setProperty('--vg-acc-d',D);}}catch(e){}
       document.title='Danthi · Ordens de Serviço';
       return r;
     };
@@ -12477,8 +12479,32 @@ html.vg .ds.vg-oculta{display:none !important}
 /* Status: pílulas suaves, a atual em destaque */
 html.vg .stbtn[style*="--c"]{background:color-mix(in srgb,var(--c) 16%,transparent) !important;color:color-mix(in srgb,var(--c) 55%,#fff) !important;border:1px solid color-mix(in srgb,var(--c) 40%,transparent) !important;box-shadow:none !important;font-weight:600 !important}
 html.vg body.light-mode .stbtn[style*="--c"]{color:color-mix(in srgb,var(--c) 85%,#000) !important}
-html.vg .stbtn.vg-atual[style*="--c"]{background:var(--c) !important;color:#fff !important;border-color:transparent !important}
+html.vg .stbtn.vg-atual[style*="--c"],html.vg body.light-mode .stbtn.vg-atual[style*="--c"]{background:color-mix(in srgb,var(--c) 78%,#000) !important;color:#fff !important;border-color:transparent !important}
 html.vg .stbtn.vg-atual::before{content:"✓ "}
+html.vg #d-simil-form{display:none !important}
+/* Contraste (varredura 08/12): preenchimento forte e texto de destaque legível nos dois temas */
+html.vg body{--vg-fill:var(--vg-acc-l,var(--accent));--vg-tx:var(--vg-acc-d,var(--accent))}
+html.vg body.light-mode{--vg-tx:var(--vg-acc-l,var(--accent))}
+html.vg body .vg-acao.pri,html.vg body .oc-btn.vg-pri,html.vg body .pept-btn.prim,html.vg body .btn.btn-p,html.vg body #btn-gerar,html.vg body .cal-num-hj{background:var(--vg-fill) !important;color:#fff !important;border-color:transparent !important}
+html.vg .vg-acao.pri small{color:rgba(255,255,255,.92) !important}
+html.vg .btn-edit-drawer,html.vg .vg-marcar{color:var(--vg-tx) !important}
+html.vg #btn-dia[style*="198"],html.vg #btn-sem[style*="198"],html.vg #btn-mes[style*="198"]{color:var(--vg-tx) !important;background:color-mix(in srgb,var(--vg-fill) 14%,transparent) !important;border-color:color-mix(in srgb,var(--vg-fill) 45%,transparent) !important;font-weight:600}
+html.vg .stbtn[style*="--c"]{color:color-mix(in srgb,var(--c) 38%,#fff) !important}
+html.vg body.light-mode .stbtn[style*="--c"]{color:color-mix(in srgb,var(--c) 55%,#000) !important}
+html.vg body:not(.light-mode) .os-card-id{color:#b9b9c2 !important}
+html.vg body.light-mode #d-simil-status,html.vg body.light-mode #d-siopi-status{color:#3f3f46 !important}
+html.vg body.light-mode .badge.st-concluida,html.vg body.light-mode .badge-folga{color:#14532d !important}
+html.vg body.light-mode .badge.st-cancelada{color:#991b1b !important}
+html.vg body.light-mode .badge.st-pept-v{color:#9a3412 !important}
+html.vg body.light-mode .badge-vence{color:#78350f !important}
+html.vg body.light-mode .badge.st-semvist,html.vg body.light-mode .badge.st-semvist-nao-agend{color:#334155 !important}
+html.vg body.light-mode .badge.st-semvist-agend{color:#075985 !important}
+html.vg body.light-mode .badge.st-pept-n{color:#3730a3 !important}
+html.vg body.light-mode .badge.st-vistoriada{color:#713f12 !important}
+html.vg body.light-mode .badge.st-revisao{color:#6b21a8 !important}
+html.vg body.light-mode .badge.st-andamento{color:#115e59 !important}
+
+html.vg #d-sisdea-compl{margin-top:0 !important}
 /* Menu "⋯" do cabeçalho (celular e tablet) */
 .vg-mais{display:none}
 .vg-mais-menu{display:contents}
@@ -12751,7 +12777,9 @@ body.light-mode .vg-hcard{background:linear-gradient(90deg,color-mix(in srgb,var
     var h2=document.createElement('div');h2.className='vg-sec';h2.textContent='Ações de campo';hero.appendChild(h2);
     var g=document.createElement('div');g.className='vg-acoes';
     g.appendChild(acao('pri',SV.foto,'Relatório Fotográfico','Fotos da vistoria no Drive',function(){abrirFotoTab(r);}));
-    g.appendChild(acao('pri',SV.comp,'Comprovante','Digitalizar o assinado',function(){digitalizarComprovante(r);}));
+    var campo=matchMedia('(hover:none) and (pointer:coarse)').matches;
+    if(campo)g.appendChild(acao('pri',SV.comp,'Comprovante','Digitalizar o assinado',function(){digitalizarComprovante(r);}));
+    else g.appendChild(acao('pri',SV.comp,'Comprovante','Gerar para imprimir e assinar',function(){COS=r;gerarComprovante();}));
     if(typeof abrirVistoriaSimil==='function')g.appendChild(acao('',SV.form,'Formulário','Vistoria (SIMIL)',function(){abrirVistoriaSimil(r);}));
     g.appendChild(acao('',SV.docs,'Documentos','Arquivos da OS',function(){irDocs();}));
     hero.appendChild(g);
@@ -12759,8 +12787,8 @@ body.light-mode .vg-hcard{background:linear-gradient(90deg,color-mix(in srgb,var
     [[SV.nav,'Como chegar',function(){comoChegar(r);}],[SV.msg,'WhatsApp',function(){whats(r);}],[SV.tel,'Ligar',function(){ligar(r);}]].forEach(function(x){var b=document.createElement('button');b.type='button';b.className='vg-q';b.innerHTML=x[0]+'<span>'+x[1]+'</span>';b.onclick=function(){seguro(x[1],x[2]);};q.appendChild(b);});
     hero.appendChild(q);
     var l=document.createElement('div');l.className='vg-links';
-    l.appendChild(link('Gerar comprovante para assinar',function(){COS=r;gerarComprovante();}));
-    hero.appendChild(l);
+    if(campo){l.appendChild(link('Gerar comprovante para assinar',function(){COS=r;gerarComprovante();}));
+    hero.appendChild(l);}
     body.querySelectorAll('.stbtn').forEach(function(b){var m=(b.getAttribute('onclick')||'').match(/updSt\('([^']+)'\)/);b.classList.toggle('vg-atual',!!m&&m[1]===r.st);});
   }
   if(typeof window.openD==='function'){
