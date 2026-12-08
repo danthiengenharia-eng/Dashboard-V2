@@ -12610,6 +12610,8 @@ html.vg .oc-btn.vg-oc{display:flex !important;align-items:center;justify-content
 html.vg .oc-btn.vg-oc svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 html.vg .oc-btn.vg-mini{min-height:40px;font-weight:500;font-size:13px !important}
 html.vg .oc-btn.vg-full{grid-column:1/-1}
+.vg-rotadia{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0;font-size:12px;font-weight:600;color:var(--text-secondary)}
+.vg-rotadia input{flex:0 0 auto;padding:8px 10px;border-radius:10px;border:1px solid var(--mica-border-light);background:var(--mica-surface);color:var(--text-primary);font:inherit;font-size:14px}
 /* Aba Hoje */
 #vg-hoje{display:none}
 html.vg.vg-hoje-on #vg-hoje{display:block;padding:4px 2px 0}
@@ -12803,12 +12805,16 @@ body.light-mode .vg-hcard{background:linear-gradient(90deg,color-mix(in srgb,var
   // Datas de vistoria e rota do dia ficam na configuração, que já sincroniza pelo Drive entre computador e celular
   function vistGet(){var d=cfgLer().vgDia;return (d&&d.vist)||{};}
   function vistSet(item,d,hi,hf){cfgGravar(function(g){g.vist=g.vist||{};if(d)g.vist[item]={d:d,hi:hi||'',hf:hf||''};else delete g.vist[item];var lim=isoHoje(-30);Object.keys(g.vist).forEach(function(k){if(g.vist[k].d<lim)delete g.vist[k];});});}
-  function rotaGet(){var d=cfgLer().vgDia;return (d&&d.rota)||null;}
+  function rotasGet(){var d=cfgLer().vgDia||{};var m=Object.assign({},d.rotas||{});if(d.rota&&d.rota.d&&!m[d.rota.d])m[d.rota.d]=d.rota.itens;return m;}
+  function rotaDe(dia){return (rotasGet()[dia]||[]).map(String);}
+  function diaRota(){var i=document.getElementById('vg-rota-dia');return (i&&i.value)||isoHoje(1);}
   window.vgVistGet=vistGet;
+  (function(){var ac=document.querySelector('.rota-acoes');if(!ac||document.getElementById('vg-rota-dia'))return;var w=document.createElement('label');w.className='vg-rotadia';w.innerHTML='<span>Dia da rota</span><input type="date" id="vg-rota-dia">';ac.parentNode.insertBefore(w,ac);var i=w.querySelector('input');i.value=isoHoje(1);i.min=isoHoje();})();
   if(typeof window.gerarRota==='function'){
     var origRota=window.gerarRota;
-    var salvarRota=function(){try{var l=(typeof ROTA_OTIMIZADA!=='undefined'&&ROTA_OTIMIZADA.length)?ROTA_OTIMIZADA:[];if(!l.length)return;var its=l.map(function(r){return r.item;});var at=rotaGet();if(at&&at.d===isoHoje()&&JSON.stringify(at.itens)===JSON.stringify(its))return;cfgGravar(function(g){g.rota={d:isoHoje(),itens:its};});}catch(e){}};
-    window.gerarRota=function(){var r=origRota.apply(this,arguments);salvarRota();setTimeout(salvarRota,6000);setTimeout(salvarRota,15000);return r;};
+    var salvarRota=function(){try{var l=(typeof ROTA_OTIMIZADA!=='undefined'&&ROTA_OTIMIZADA.length)?ROTA_OTIMIZADA:[];if(!l.length)return;var its=l.map(function(r){return String(r.item);}),dia=diaRota();if(JSON.stringify(rotaDe(dia))===JSON.stringify(its))return;cfgGravar(function(g){g.rotas=g.rotas||{};delete g.rota;g.rotas[dia]=its;g.vist=g.vist||{};its.forEach(function(it){var v=g.vist[it]||{};g.vist[it]={d:dia,hi:v.d===dia?v.hi:'',hf:v.d===dia?v.hf:''};});var lim=isoHoje(-30);Object.keys(g.rotas).forEach(function(k){if(k<lim)delete g.rotas[k];});});}catch(e){}};
+    var rotaPrimeira=true;
+    window.gerarRota=function(){var r=origRota.apply(this,arguments);salvarRota();try{showToast('Rota salva para '+(diaRota()===isoHoje(1)?'amanhã':diaRota()===isoHoje()?'hoje':brData(diaRota()))+'. Aparece na aba Hoje no dia.');}catch(e){}setTimeout(salvarRota,6000);setTimeout(salvarRota,15000);return r;};
     try{gerarRota=window.gerarRota;}catch(e){}
   }
   if(typeof window.enviarWppAgenda==='function'){
@@ -12849,19 +12855,19 @@ body.light-mode .vg-hcard{background:linear-gradient(90deg,color-mix(in srgb,var
     if(!hojeEl){hojeEl=document.createElement('div');hojeEl.id='vg-hoje';var mn=document.querySelector('.main');(mn||document.body).insertBefore(hojeEl,mn?mn.firstChild:null);}
     var all=(typeof ALL!=='undefined')?ALL:[],vs=vistGet(),hj=isoHoje(),am=isoHoje(1);
     var ativa=function(r){return ['OS Concluída','OS Cancelada'].indexOf(r.st)<0;};
-    var rt=rotaGet(),ordem=(rt&&rt.d===hj)?rt.itens.map(String):[];
+    var ordem=rotaDe(hj),ordemAm=rotaDe(am);
     var porItem={};all.forEach(function(r){porItem[String(r.item)]=r;});
     var naRota=ordem.map(function(i){return porItem[i];}).filter(Boolean);
     var deHoje=naRota.concat(all.filter(function(r){return ordem.indexOf(String(r.item))<0&&vs[r.item]&&vs[r.item].d===hj;}).sort(function(a,b){return (vs[a.item].hi||'99').localeCompare(vs[b.item].hi||'99');}));
-    var amanha=all.filter(function(r){return vs[r.item]&&vs[r.item].d===am;});
+    var amanha=ordemAm.map(function(i){return porItem[i];}).filter(Boolean).concat(all.filter(function(r){return ordemAm.indexOf(String(r.item))<0&&vs[r.item]&&vs[r.item].d===am;}));
     var agend=null;
     var entregas=all.filter(function(r){if(!ativa(r))return false;try{var p=prazoStatus(r);return p&&(p.type==='atrasado'||(p.type!=='suspenso'&&p.diff<=2));}catch(e){return false;}}).sort(function(a,b){var pa=prazoStatus(a),pb=prazoStatus(b);return (pa.type==='atrasado'?-pa.diff:pa.diff)-(pb.type==='atrasado'?-pb.diff:pb.diff);});
     agend=all.filter(function(r){return ativa(r)&&r.st==='Sem vistoria - agendado'&&ordem.indexOf(String(r.item))<0&&!(vs[r.item]&&(vs[r.item].d===hj||vs[r.item].d===am));});
     var d=new Date(),dia=d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
     hojeEl.innerHTML='<h1 class="vg-ttl">Hoje</h1><p class="vg-subt">'+esc(dia.charAt(0).toUpperCase()+dia.slice(1))+' · '+deHoje.length+(deHoje.length===1?' vistoria':' vistorias')+'</p>';
     var sec=function(t,lista,fnTopo,vazio){var h=document.createElement('h2');h.className='vg-sec';h.textContent=t+(lista.length?' · '+lista.length:'');hojeEl.appendChild(h);if(!lista.length){if(vazio){var p=document.createElement('p');p.className='vg-vazio';p.textContent=vazio;hojeEl.appendChild(p);}return;}lista.forEach(function(r){hojeEl.appendChild(cartaoHoje(r,fnTopo?fnTopo(r):''));});};
-    sec('Vistorias de hoje',deHoje,function(r){var k=ordem.indexOf(String(r.item));var v=vs[r.item];var h=v&&v.d===hj&&v.hi?v.hi.slice(0,5)+(v.hf?' – '+v.hf.slice(0,5):''):'';return k>=0?('Parada '+(k+1)+(h?' · '+h:'')):(h||'Hoje');},'Nenhuma vistoria para hoje. Ao gerar a rota em Rotas, as OS dela aparecem aqui na ordem da rota. Também dá para marcar a data em "Vistoria" dentro da OS.');
-    if(amanha.length)sec('Amanhã',amanha,function(r){var v=vs[r.item];return v.hi?v.hi.slice(0,5):'Amanhã';});
+    sec('Vistorias de hoje',deHoje,function(r){var k=ordem.indexOf(String(r.item));var v=vs[r.item];var h=v&&v.d===hj&&v.hi?v.hi.slice(0,5)+(v.hf?' – '+v.hf.slice(0,5):''):'';return k>=0?('Parada '+(k+1)+(h?' · '+h:'')):(h||'Hoje');},'Nenhuma vistoria para hoje. Ao gerar a rota em Rotas (escolha o dia da rota), as OS dela aparecem aqui no dia, na ordem da rota. Também dá para marcar a data em "Vistoria" dentro da OS.');
+    if(amanha.length)sec('Amanhã',amanha,function(r){var k=ordemAm.indexOf(String(r.item));var v=vs[r.item];var h=v&&v.hi?v.hi.slice(0,5):'';return k>=0?('Parada '+(k+1)+(h?' · '+h:'')):(h||'Amanhã');});
     sec('Entregas até depois de amanhã',entregas,null,'Nenhuma entrega vencendo.');
     sec('Agendadas sem data registrada',agend,null,'');
   }
