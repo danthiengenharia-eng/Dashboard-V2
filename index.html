@@ -1628,6 +1628,13 @@ body.light-mode .dhd h2,body.light-mode #d-tit{color:#1c1c1e !important}
 /* 4 · Badge "Vistoriada" (amarelo) — texto escuro no claro, âmbar no escuro */
 body.light-mode .badge.st-vistoriada{background:rgba(161,98,7,.22) !important;border:1px solid rgba(161,98,7,.48) !important;color:#6b3a05 !important}
 body:not(.light-mode) .badge.st-vistoriada{background:rgba(234,179,8,.18) !important;color:#fde047 !important}
+/* Faixa de sessão (login): primeira linha da página, empurra o resto para baixo (não cobre menu nem filtros) */
+#auth-faixa{position:relative;z-index:100001;display:flex;align-items:center;justify-content:center;gap:12px;
+  padding:calc(8px + env(safe-area-inset-top)) 14px 8px;background:rgba(20,20,22,.92);color:#f5f5f7;font-size:13px;
+  border-bottom:1px solid rgba(255,255,255,.12);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+#auth-faixa button{min-height:36px;padding:0 16px;border-radius:18px;border:none;background:#a00000;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+#auth-ind.auth-expirado{background:#f59e0b !important;color:#f59e0b !important;box-shadow:0 0 8px rgba(245,158,11,.55) !important}
+body.light-mode #auth-faixa{background:rgba(255,255,255,.94);color:#1c1c1e;border-bottom-color:rgba(0,0,0,.1)}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 </head>
@@ -3218,10 +3225,15 @@ function scheduleAuthRefresh(expiry){
   if(_AUTH_REFRESH_TIMER)clearTimeout(_AUTH_REFRESH_TIMER);
   // Renova 5 minutos antes de expirar
   const ms=Math.max(60000,expiry-Date.now()-5*60000);
-  _AUTH_REFRESH_TIMER=setTimeout(()=>{if(TC)TC.requestAccessToken({prompt:''});},ms);
+  _AUTH_REFRESH_TIMER=setTimeout(()=>{
+    if(_isMobileAuth()){_authFaixa('Sua sessão do Google vai expirar.');return;}
+    if(TC)TC.requestAccessToken({prompt:''});
+  },ms);
 }
 
 async function initClient(){
+  // Retorno do login na mesma aba (celular): #access_token=... na URL
+  const _retornoAuth=_authLerRetorno();
   // Carrega config do localStorage; se não houver, exibe setup wizard
   if(!setupLoader()){return;}
   await gapi.client.init({apiKey:CFG.KEY,discoveryDocs:['https://sheets.googleapis.com/$discovery/rest?version=v4','https://www.googleapis.com/discovery/v1/apis/drive/v3/rest']});
@@ -3236,8 +3248,13 @@ async function initClient(){
     setAuthUI(true);
     scheduleAuthRefresh(saved.expiry);
     _driveCfgSync(); // sincroniza config do Drive em background
+    _authVerificar(); // confere se o acesso salvo ainda vale e tem todas as permissões
   }
-  loadData();
+  if(_retornoAuth&&_retornoAuth.erro){
+    showToast(_retornoAuth.erro==='access_denied'?'Login cancelado.':'Não foi possível entrar. Tente de novo.');
+  }
+  await loadData();
+  if(_retornoAuth&&_retornoAuth.ok)_authRestaurarTela();
 }
 
 function initGSI(){
@@ -3246,6 +3263,12 @@ function initGSI(){
     scope:CFG.SC,
     callback:resp=>{
       if(resp.access_token){
+        try{
+          const _sc=String(CFG.SC||'').split(/\s+/).filter(Boolean);
+          if(_sc.length&&!google.accounts.oauth2.hasGrantedAllScopes(resp,..._sc)){
+            _authFaixa('Faltou autorizar o acesso ao Drive ou à planilha.',true);
+          }else _authFaixa(null);
+        }catch(_){}
         TOKEN=resp.access_token;AUTH=true;
         gapi.client.setToken({access_token:TOKEN});
         Auth.save(resp.access_token,resp.expires_in);
@@ -3257,13 +3280,14 @@ function initGSI(){
     }
   });
   // Sem token salvo: tenta silent (renova sem popup se já está logado no Google)
-  if(!Auth.load())TC.requestAccessToken({prompt:''});
+  if(!Auth.load()&&!_isMobileAuth())TC.requestAccessToken({prompt:''});
 }
 
 // Silent refresh on demand — retorna Promise que resolve com novo token ou null
 function silentRefresh(){
   return new Promise(resolve=>{
     if(!TC){resolve(null);return;}
+    if(_isMobileAuth()){_authFaixa('Sua sessão do Google expirou.');resolve(null);return;}
     let resolved=false;
     const prev=TC.callback;
     const timeoutId=setTimeout(()=>{
@@ -3300,10 +3324,99 @@ document.addEventListener('visibilitychange',()=>{
   if(!TC)return;
   const exp=parseInt(localStorage.getItem('danthi-token-exp')||'0');
   // Faltam menos de 10 minutos OU já expirou: refresh silencioso
+  if(_isMobileAuth()){
+    if(!AUTH)return;
+    if(!exp || Date.now() > exp - 60000)_authFaixa('Sua sessão do Google expirou.');
+    else _authVerificar();
+    return;
+  }
   if(!exp || Date.now() > exp - 10*60000) silentRefresh();
 });
 
-function doAuth(){if(TC)TC.requestAccessToken();else showToast('Aguarde...');}
+function doAuth(){
+  // Celular e tablet: login na mesma aba (sem popup, que vira aba nova)
+  if(_isMobileAuth()&&CFG.CID){_authRedirect();return;}
+  if(TC)TC.requestAccessToken();else showToast('Aguarde...');
+}
+
+// ═══════════════════════════════════════════════════════════
+//  LOGIN NO CELULAR — mesma aba, nunca abre o Google sem toque
+// ═══════════════════════════════════════════════════════════
+function _isMobileAuth(){
+  try{return window.matchMedia('(max-width:1024px)').matches||window.matchMedia('(pointer:coarse)').matches;}
+  catch(_){return false;}
+}
+function _authRedirect(){
+  try{
+    const st=(crypto.getRandomValues?Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join(''):String(Math.random()).slice(2));
+    sessionStorage.setItem('danthi-auth-state',st);
+    sessionStorage.setItem('danthi-auth-volta',JSON.stringify({tab:TAB,item:(COS&&COS.item)||null}));
+    const p=new URLSearchParams({
+      client_id:CFG.CID,redirect_uri:location.origin+location.pathname,
+      response_type:'token',scope:CFG.SC,include_granted_scopes:'true',state:st
+    });
+    if(window._AUTH_PEDIR_TUDO)p.set('prompt','consent');
+    location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+p.toString());
+  }catch(e){console.error('[login celular]',e);if(TC)TC.requestAccessToken();}
+}
+// Lê o retorno do Google (#access_token=...), salva o acesso e limpa a URL
+function _authLerRetorno(){
+  const h=location.hash||'';
+  if(!/^#(.*&)?(access_token|error)=/.test(h))return null;
+  const q=new URLSearchParams(h.slice(1));
+  try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}
+  let st=null;try{st=sessionStorage.getItem('danthi-auth-state');sessionStorage.removeItem('danthi-auth-state');}catch(_){}
+  if(q.get('error'))return{erro:q.get('error')};
+  if(!st||q.get('state')!==st)return{erro:'state'};
+  const tk=q.get('access_token');if(!tk)return{erro:'token'};
+  Auth.save(tk,parseInt(q.get('expires_in')||'3600',10));
+  return{ok:true};
+}
+// Depois do login, volta para a tela e a OS que estavam abertas
+function _authRestaurarTela(){
+  try{
+    const v=JSON.parse(sessionStorage.getItem('danthi-auth-volta')||'null');
+    sessionStorage.removeItem('danthi-auth-volta');
+    if(!v)return;
+    if(v.tab&&v.tab!==TAB&&document.getElementById('tab-'+v.tab))sw(v.tab);
+    if(v.item!=null){const i=FIL.findIndex(r=>String(r.item)===String(v.item));if(i>=0)openD(i);}
+  }catch(e){console.warn('[login] não restaurei a tela',e);}
+}
+// Confere no Google se o acesso salvo ainda vale e se tem todas as permissões.
+// Sem internet ou sem resposta: não decide nada.
+let _AUTH_VERIF_EM=0;
+async function _authVerificar(){
+  if(!TOKEN||Date.now()-_AUTH_VERIF_EM<60000)return;
+  _AUTH_VERIF_EM=Date.now();
+  let j=null,st=0;
+  try{const r=await fetch('https://www.googleapis.com/oauth2/v3/tokeninfo?access_token='+encodeURIComponent(TOKEN));st=r.status;if(r.ok)j=await r.json();}
+  catch(_){return;}
+  if(!j){
+    if(st===400||st===401){
+      if(_isMobileAuth()){_authFaixa('Sua sessão do Google expirou.');}
+      else{const n=await silentRefresh();if(!n){Auth.clear();TOKEN=null;AUTH=false;setAuthUI(false);}}
+    }
+    return;
+  }
+  const tem=String(j.scope||'').split(/\s+/);
+  const faltam=String(CFG.SC||'').split(/\s+/).filter(s=>s&&!tem.includes(s));
+  if(faltam.length)_authFaixa('Faltou autorizar o acesso ao Drive ou à planilha.',true);
+}
+// Faixa no topo: avisa que precisa renovar, sem abrir nada sozinha
+function _authFaixa(msg,pedirTudo){
+  let f=document.getElementById('auth-faixa');
+  // A bolinha da conta fica amarela enquanto o acesso precisa ser renovado
+  const ind=document.getElementById('auth-ind'),lbl=document.getElementById('auth-popover-label');
+  if(ind)ind.classList.toggle('auth-expirado',!!msg);
+  if(lbl&&AUTH)lbl.textContent=msg?'Precisa renovar':'Autenticado';
+  if(!msg){if(f)f.remove();window._AUTH_PEDIR_TUDO=false;return;}
+  window._AUTH_PEDIR_TUDO=!!pedirTudo;
+  if(!f){f=document.createElement('div');f.id='auth-faixa';f.setAttribute('role','alert');document.body.prepend(f);}
+  f.textContent='';
+  const s=document.createElement('span');s.textContent=msg;
+  const b=document.createElement('button');b.type='button';b.textContent=pedirTudo?'Autorizar':'Renovar';b.onclick=()=>doAuth();
+  f.append(s,b);
+}
 // Posiciona o popover de auth via JS (igual ao split-menu): a sidebar/bottom-nav
 // usa overflow:hidden + backdrop-filter, que recortariam o flyout se ele ficasse
 // no fluxo do DOM. Movemos pro <body> e usamos position:fixed.
@@ -3361,6 +3474,7 @@ function setAuthUI(ok){
       const p=document.getElementById('auth-popover');if(p)p.classList.remove('open');
     };
     const w=document.getElementById('nova-warn');if(w)w.style.display='none';
+    if(!window._AUTH_PEDIR_TUDO)_authFaixa(null);
   }else{
     if(entrar)entrar.style.display='';
     if(dotBtn)dotBtn.style.display='none';
