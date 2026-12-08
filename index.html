@@ -12295,7 +12295,7 @@ html.vg .toast{border-radius:999px !important;backdrop-filter:blur(30px);-webkit
   html.vg.vg-2p .topbar{margin-right:min(470px,54vw) !important}
   html.vg.vg-2p .topbar .nav-ico>.tip,html.vg.vg-2p .topbar .split-wrap{display:none !important}
   html.vg.vg-2p .topbar .nav-ico{padding:0 6px !important;min-width:44px !important}
-  html.vg.vg-2p .topbar{padding-left:72px !important;padding-right:100px !important;justify-content:space-evenly !important}
+  html.vg.vg-2p .topbar{padding-left:72px !important;padding-right:var(--vg-dir-w,100px) !important;justify-content:space-evenly !important}
 }
 /* Celular e tablet: aviso dos agentes vai para a barra de cima (não cobre a lista) */
 @media (max-width:1024px){
@@ -12424,6 +12424,14 @@ body:not(.light-mode) .vg-seg button.on{background:rgba(255,255,255,.16)}
     // Botão Aparência: no computador ocupa o lugar da lua; no celular/tablet fica na barra de cima
     var bd=document.getElementById('btn-dark');
     if(bd){bd.onclick=function(e){e.stopPropagation();abrirPainel(bd);};bd.title='Aparência';bd.innerHTML=ICON_AP;}
+    // Aparência sempre à esquerda do bloco de login (Entrar é mais largo que o ponto de conectado)
+    var ac=document.getElementById('auth-corner'),tb0=document.querySelector('.topbar');
+    function posAp(){if(!bd||!ac||!tb0)return;var w=ac.getBoundingClientRect().width||22;
+      if(innerWidth>=1025){bd.style.setProperty('right',(w+18)+'px','important');tb0.style.setProperty('--vg-dir-w',(w+bd.offsetWidth+34)+'px');}
+      else{bd.style.removeProperty('right');}}
+    posAp();addEventListener('resize',posAp);
+    if(ac&&window.ResizeObserver)new ResizeObserver(posAp).observe(ac);
+    if(ac)new MutationObserver(posAp).observe(ac,{subtree:true,attributes:true,attributeFilter:['style','class']});
     if(tg&&!document.getElementById('vg-ap-btn')){
       var b=document.createElement('button');b.type='button';b.id='vg-ap-btn';b.title='Aparência';b.setAttribute('aria-label','Aparência');b.innerHTML=ICON_AP;
       b.onclick=function(e){e.stopPropagation();abrirPainel(b);};
@@ -12482,6 +12490,7 @@ html.vg body.light-mode .stbtn[style*="--c"]{color:color-mix(in srgb,var(--c) 85
 html.vg .stbtn.vg-atual[style*="--c"],html.vg body.light-mode .stbtn.vg-atual[style*="--c"]{background:color-mix(in srgb,var(--c) 78%,#000) !important;color:#fff !important;border-color:transparent !important}
 html.vg .stbtn.vg-atual::before{content:"✓ "}
 html.vg #d-simil-form{display:none !important}
+@media (min-width:1025px){html.vg .topbar{padding-left:72px !important;padding-right:var(--vg-dir-w,90px) !important}}
 /* Contraste (varredura 08/12): preenchimento forte e texto de destaque legível nos dois temas */
 html.vg body{--vg-fill:var(--vg-acc-l,var(--accent));--vg-tx:var(--vg-acc-d,var(--accent))}
 html.vg body.light-mode{--vg-tx:var(--vg-acc-l,var(--accent))}
