@@ -12247,8 +12247,8 @@ html.vg .os-card-val{font-variant-numeric:tabular-nums}
   html.vg body.light-mode .card{background:rgba(255,255,255,.94) !important}
   html.vg body:not(.light-mode) .os-card{background:color-mix(in srgb,var(--st,#8e8e93) 10%,#18181d) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.08) !important}
   html.vg body.light-mode .os-card{background:color-mix(in srgb,var(--st,#8e8e93) 6%,#fff) !important;box-shadow:0 1px 2px rgba(0,0,0,.06) !important}
-  html.vg body:not(.light-mode) .drawer{background:#16161b !important}
-  html.vg body.light-mode .drawer{background:#f3f3f7 !important}
+  html.vg body:not(.light-mode) #drawer.drawer{background:#16161b !important}
+  html.vg body.light-mode #drawer.drawer{background:#f3f3f7 !important}
   html.vg .drawer .ds{box-shadow:none !important}
   html.vg body:not(.light-mode) tbody tr:not(.os-card-row)>td{background:#17171c !important}
   html.vg body:not(.light-mode) tbody tr[class*="st-"]:not(.os-card-row)>td{background:color-mix(in srgb,var(--st,#8e8e93) 11%,#17171c) !important}
@@ -12547,6 +12547,10 @@ html.vg body:not(.light-mode) .os-card{background:linear-gradient(90deg,color-mi
 html.vg body.light-mode .os-card{background:linear-gradient(90deg,color-mix(in srgb,var(--st,#8e8e93) 22%,#fff) 0%,color-mix(in srgb,var(--st,#8e8e93) 8%,#fff) 100%) !important}
 html.vg .os-card-rail{background:var(--st,#8e8e93) !important;flex-basis:5px !important}
 html.vg body.no-row-colors tbody tr[class*="st-"]:not(.os-card-row){background:transparent !important}
+/* ── Botões da PEPT (gerados no Mac mini): estilo pelo visual, sem mexer no gerador ── */
+html.vg .pept-btn{border-radius:12px !important;padding:10px 16px !important;font:inherit !important;font-size:14px !important;font-weight:600 !important;background:var(--vg-gl) !important;border:1px solid var(--vg-glb) !important;color:var(--text-primary) !important;box-shadow:inset 0 1px 0 var(--vg-glh) !important;cursor:pointer}
+html.vg .pept-btn.prim{background:var(--accent) !important;border-color:transparent !important;color:#fff !important;box-shadow:0 4px 14px rgba(var(--accent-rgb),.28) !important}
+html.vg .pept-acoes{display:flex;flex-wrap:wrap;gap:8px}
 /* ── Outras telas ── */
 html.vg .metric,html.vg .cc{background:var(--vg-gl) !important;border:1px solid var(--vg-glb) !important;border-radius:18px !important;box-shadow:inset 0 1px 0 var(--vg-glh)}
 html.vg .cal-cell{border-radius:10px !important;background:var(--vg-gl) !important;border-color:var(--vg-glb) !important}
