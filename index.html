@@ -12758,6 +12758,27 @@ body.light-mode .vg-hcard{background:linear-gradient(90deg,color-mix(in srgb,var
   function ligar(r){if(typeof AUTH!=='undefined'&&!AUTH){showToast('Entre com Google primeiro.');return;}contatoDe(r).then(function(c){if(!c||!c.tel){showToast('Esta OS não tem telefone no TXT de convocação.');return;}location.href='tel:'+String(c.tel).replace(/\D/g,'');});}
   function irDocs(){var go=function(){var hs=[].slice.call(document.querySelectorAll('#drawer-body .ds h3'));var h=hs.find(function(x){return /documentos no drive/i.test(x.textContent);});if(h){var s=h.closest('.ds');s.scrollIntoView({behavior:'smooth',block:'start'});s.classList.add('vg-pisca');setTimeout(function(){s.classList.remove('vg-pisca');},1600);}};setTimeout(go,120);}
   window.vgIrDocs=irDocs;
+  // Documentos: abre direto a lista de arquivos da OS (pasta de documentos; "voltar" leva à pasta da OS)
+  var docsBusy=false;
+  async function vgDocs(r){
+    if(!r||docsBusy)return;
+    if(typeof AUTH!=='undefined'&&!AUTH){if(typeof showToast==='function')showToast('Entre com Google para ver os documentos.');return;}
+    docsBusy=true;if(typeof showToast==='function')showToast('Abrindo documentos da OS...');
+    try{
+      var raiz=await acharPastaRaizOS(r);
+      if(!raiz){showToast('Pasta da OS não encontrada no Drive.');return;}
+      var it='S'+String(r.item||'').replace(/^s/i,'');
+      var sd=(typeof SUBP!=='undefined'?SUBP:[]).find(function(s){return s.role==='docs';});
+      var alvo=null;
+      if(sd){var res=await gapi.client.drive.files.list({q:"'"+raiz+"' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false",fields:'files(id,name)',pageSize:20});
+        alvo=(res.result.files||[]).find(function(f){return f.name===sd.nm;});}
+      if(alvo){await openFolderPreview(raiz,it+' · Pasta da OS');await openFolderPreview(alvo.id,it+' · Documentos',true);}
+      else await openFolderPreview(raiz,it+' · Documentos');
+      var tt=document.getElementById('toast');if(tt)tt.classList.remove('show');
+    }catch(e){console.error('[vgDocs]',e);showToast('Não consegui abrir os documentos: '+(e&&(e.message||(e.result&&e.result.error&&e.result.error.message))||e));}
+    finally{docsBusy=false;}
+  }
+  window.vgDocs=vgDocs;
   // Folha (sheet) de baixo: status e menu Mais
   function folha(titulo,itens){
     var v=document.createElement('div');v.className='vg-veil';
@@ -12790,7 +12811,7 @@ body.light-mode .vg-hcard{background:linear-gradient(90deg,color-mix(in srgb,var
     if(campo)g.appendChild(acao('pri',SV.comp,'Comprovante','Digitalizar o assinado',function(){digitalizarComprovante(r);}));
     else g.appendChild(acao('pri',SV.comp,'Comprovante','Gerar para imprimir e assinar',function(){COS=r;gerarComprovante();}));
     if(typeof abrirVistoriaSimil==='function')g.appendChild(acao('',SV.form,'Formulário','Vistoria (SIMIL)',function(){abrirVistoriaSimil(r);}));
-    g.appendChild(acao('',SV.docs,'Documentos','Arquivos da OS',function(){irDocs();}));
+    g.appendChild(acao('',SV.docs,'Documentos','Arquivos da OS',function(){vgDocs(r);}));
     hero.appendChild(g);
     var q=document.createElement('div');q.className='vg-quick';
     [[SV.nav,'Como chegar',function(){comoChegar(r);}],[SV.msg,'WhatsApp',function(){whats(r);}],[SV.tel,'Ligar',function(){ligar(r);}]].forEach(function(x){var b=document.createElement('button');b.type='button';b.className='vg-q';b.innerHTML=x[0]+'<span>'+x[1]+'</span>';b.onclick=function(){seguro(x[1],x[2]);};q.appendChild(b);});
@@ -12824,7 +12845,7 @@ body.light-mode .vg-hcard{background:linear-gradient(90deg,color-mix(in srgb,var
           mk('vg-pri',SV.foto,'Fotos',function(){abrirFotoTab(r);window.scrollTo(0,0);});
           mk('vg-pri',SV.comp,'Comprovante',function(){digitalizarComprovante(r);});
           if(typeof abrirVistoriaSimil==='function')mk('',SV.form,'Formulário',function(){abrirVistoriaSimil(r);});
-          mk('',SV.docs,'Documentos',function(){openD(i);irDocs();});
+          mk('',SV.docs,'Documentos',function(){vgDocs(r);});
           mk('vg-mini',SV.nav,'Como chegar',function(){comoChegar(r);});
           mk('vg-mini',SV.msg,'WhatsApp',function(){whats(r);});
           mk('vg-full',SV.info,'Abrir a OS completa',function(){openD(i);window.scrollTo(0,0);});
@@ -12885,7 +12906,7 @@ body.light-mode .vg-hcard{background:linear-gradient(90deg,color-mix(in srgb,var
     c.innerHTML='<div class="vg-hl1">'+(topo?'<b class="vg-hora">'+esc(topo)+'</b>':'')+'<span class="vg-hst"><i class="vg-dot" style="background:'+corSt(r)+'"></i>'+esc(r.rev?'Em revisão':stLbl(r.st))+'</span><span class="vg-pz '+pz[1]+'">'+esc(pz[0])+'</span></div><button type="button" class="vg-hmain"><span class="vg-hend">'+esc(tc(r.end)||'Sem endereço')+'</span><span class="vg-hsub">#'+esc(r.item)+' · '+esc([tc(r.bairro),tc(nm(r.mun))].filter(Boolean).join(' · '))+'</span></button>';
     c.querySelector('.vg-hmain').onclick=function(){seguro('OS',function(){abrirOSDe(r);});};
     var q=document.createElement('div');q.className='vg-quick';
-    [[SV.nav,'Como chegar',function(){comoChegar(r);}],[SV.msg,'WhatsApp',function(){whats(r);}],[SV.docs,'Documentos',function(){abrirOSDe(r);irDocs();}]].forEach(function(x){var b=document.createElement('button');b.type='button';b.className='vg-q';b.innerHTML=x[0]+'<span>'+x[1]+'</span>';b.onclick=function(){seguro(x[1],x[2]);};q.appendChild(b);});
+    [[SV.nav,'Como chegar',function(){comoChegar(r);}],[SV.msg,'WhatsApp',function(){whats(r);}],[SV.docs,'Documentos',function(){vgDocs(r);}]].forEach(function(x){var b=document.createElement('button');b.type='button';b.className='vg-q';b.innerHTML=x[0]+'<span>'+x[1]+'</span>';b.onclick=function(){seguro(x[1],x[2]);};q.appendChild(b);});
     c.appendChild(q);return c;
   }
   function desenharHoje(){
