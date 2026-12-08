@@ -3201,6 +3201,7 @@ const Auth={
     try{
       localStorage.setItem('danthi-token',token);
       localStorage.setItem('danthi-token-exp',String(Date.now()+(expiresIn||3600)*1000));
+      localStorage.removeItem('danthi-saiu'); // entrou de novo: libera a renovação automática
     }catch(_){}
   },
   load(){
@@ -3280,7 +3281,8 @@ function initGSI(){
     }
   });
   // Sem token salvo: tenta silent (renova sem popup se já está logado no Google)
-  if(!Auth.load()&&!_isMobileAuth())TC.requestAccessToken({prompt:''});
+  // Quem clicou em Sair não volta a entrar sozinho
+  if(!Auth.load()&&!_isMobileAuth()&&localStorage.getItem('danthi-saiu')!=='1')TC.requestAccessToken({prompt:''});
 }
 
 // Silent refresh on demand — retorna Promise que resolve com novo token ou null
@@ -3330,6 +3332,7 @@ document.addEventListener('visibilitychange',()=>{
     else _authVerificar();
     return;
   }
+  if(!AUTH&&localStorage.getItem('danthi-saiu')==='1')return; // saiu de propósito
   if(!exp || Date.now() > exp - 10*60000) silentRefresh();
 });
 
@@ -3468,10 +3471,15 @@ function setAuthUI(ok){
     if(lbl)lbl.textContent='Autenticado';
     btn.textContent='Sair';
     btn.onclick=()=>{
-      google.accounts.oauth2.revoke(TOKEN);TOKEN=null;AUTH=false;Auth.clear();
+      try{google.accounts.oauth2.revoke(TOKEN);}catch(_){}
+      TOKEN=null;AUTH=false;Auth.clear();
+      try{localStorage.setItem('danthi-saiu','1');}catch(_){}
+      try{gapi.client.setToken(null);}catch(_){}
       if(_AUTH_REFRESH_TIMER){clearTimeout(_AUTH_REFRESH_TIMER);_AUTH_REFRESH_TIMER=null;}
       setAuthUI(false);
       const p=document.getElementById('auth-popover');if(p)p.classList.remove('open');
+      showToast('Você saiu da conta Google.');
+      setTimeout(()=>location.reload(),900); // recarrega para não deixar dados da sessão na tela
     };
     const w=document.getElementById('nova-warn');if(w)w.style.display='none';
     if(!window._AUTH_PEDIR_TUDO)_authFaixa(null);
@@ -12959,7 +12967,7 @@ body.light-mode .vg-hcard{background:linear-gradient(90deg,color-mix(in srgb,var
         {t:'Rotas',sub:'Roteiro e combustível do dia',ic:SV.nav,fn:function(){sw('rota',document.getElementById('ico-rota'));window.scrollTo(0,0);}},
         {t:'Aparência',sub:'Tema, cor de destaque e fundo',ic:SV.ap,fn:function(){window.vgAparencia(document.getElementById('vg-ap-btn')||btn);}},
         {t:'Configurações',ic:SV.gear,fn:function(){abrirConfig();}},
-        {t:logado?'Sair da conta Google':'Entrar com Google',sub:logado?'Conectado':'Necessário para ler a planilha',ic:SV.user,fn:function(){doAuth();}}
+        {t:logado?'Sair da conta Google':'Entrar com Google',sub:logado?'Conectado':'Necessário para ler a planilha',ic:SV.user,fn:function(){if(logado){var ba=document.getElementById('btn-auth');if(ba)ba.click();}else doAuth();}}
       ]);
     }
     if(typeof window.sw==='function'){var o=window.sw;window.sw=function(){root().classList.remove('vg-hoje-on');var r=o.apply(this,arguments);try{marcar();}catch(e){}return r;};try{sw=window.sw;}catch(e){}}
@@ -13000,6 +13008,74 @@ body.light-mode .vg-hcard{background:linear-gradient(90deg,color-mix(in srgb,var
   }
 })();
 </script>
+<script>
+/* VISUAL-GRAFITE · Visualização de arquivos sem depender do login do navegador no Google.
+   O original abria o PDF num quadro do drive.google.com e a imagem por drive.google.com/uc: no iPhone (Safari)
+   e em navegadores que bloqueiam cookies de terceiros o Google recusa ou pede login. Aqui o arquivo é baixado
+   com o mesmo acesso do dashboard e mostrado na própria tela (PDF desenhado página a página). */
+(function(){
+  if(!document.documentElement.classList.contains('vg'))return;
+  var orig=window.openFilePreview;if(typeof orig!=='function')return;
+  var seq=0;
+  function aviso(body,f,msg){
+    body.innerHTML='';var d=document.createElement('div');d.className='prev-fallback';d.textContent=msg;
+    if(f&&f.webViewLink){d.appendChild(document.createElement('br'));var a=document.createElement('a');a.href=f.webViewLink;a.target='_blank';a.rel='noopener';a.textContent='Abrir no Drive ↗';d.appendChild(a);}
+    body.appendChild(d);
+  }
+  async function baixar(f){
+    var r=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(f.id)+'?alt=media&supportsAllDrives=true',{headers:{Authorization:'Bearer '+TOKEN}});
+    if(r.status===401){var e=new Error('sessao');e.sessao=true;throw e;}
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    return r.arrayBuffer();
+  }
+  window.openFilePreview=function(idx){
+    orig(idx);
+    var f=(typeof PREV_FILES!=='undefined'?PREV_FILES:[])[idx];if(!f)return;
+    var ePdf=f.mimeType==='application/pdf',eImg=/^image\//.test(f.mimeType||'');
+    if(!ePdf&&!eImg)return;
+    var body=document.getElementById('prev-body'),meu=++seq;
+    body.innerHTML='<div class="prev-fallback"><div class="sp" style="margin:0 auto 12px"></div>Carregando o arquivo...</div>';
+    baixar(f).then(async function(buf){
+      if(meu!==seq)return;
+      if(eImg){
+        var u=URL.createObjectURL(new Blob([buf],{type:f.mimeType}));
+        body.innerHTML='';var im=new Image();im.alt=f.name;im.src=u;im.style.cssText='max-width:100%;max-height:100%;object-fit:contain';body.appendChild(im);return;
+      }
+      if(typeof pdfjsLib==='undefined'){
+        var u2=URL.createObjectURL(new Blob([buf],{type:'application/pdf'}));
+        body.innerHTML='';var ifr=document.createElement('iframe');ifr.src=u2;ifr.style.cssText='width:100%;height:100%;border:none';body.appendChild(ifr);return;
+      }
+      var doc=await pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise;
+      if(meu!==seq)return;
+      body.innerHTML='';
+      var wrap=document.createElement('div');wrap.className='vg-pdf';body.appendChild(wrap);
+      var larg=Math.max(260,wrap.clientWidth-24),dpr=Math.min(window.devicePixelRatio||1,2);
+      for(var p=1;p<=doc.numPages;p++){
+        var pg=await doc.getPage(p);if(meu!==seq)return;
+        var v1=pg.getViewport({scale:1}),esc=Math.min(larg/v1.width,2),vp=pg.getViewport({scale:esc*dpr});
+        var c=document.createElement('canvas');c.width=Math.floor(vp.width);c.height=Math.floor(vp.height);
+        c.style.width=Math.floor(vp.width/dpr)+'px';c.style.height=Math.floor(vp.height/dpr)+'px';
+        wrap.appendChild(c);
+        await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+      }
+    }).catch(function(e){
+      if(meu!==seq)return;
+      console.error('[vg-prev]',e);
+      aviso(body,f,e&&e.sessao?'Sua sessão do Google expirou. Entre de novo para ver o arquivo.':'Não foi possível mostrar este arquivo aqui.');
+    });
+  };
+  try{openFilePreview=window.openFilePreview;}catch(e){}
+  // Miniatura que o Google recusar vira ícone, em vez de imagem quebrada
+  document.addEventListener('error',function(e){
+    var t=e.target;if(!t||t.tagName!=='IMG'||!t.closest||!t.closest('#prev-body'))return;
+    var box=t.parentElement;if(box){box.style.background='rgba(var(--accent-rgb),.08)';box.innerHTML='<span style="font-size:38px">📄</span>';}
+  },true);
+})();
+</script>
+<style>
+.vg-pdf{width:100%;height:100%;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px;display:flex;flex-direction:column;align-items:center;gap:12px;background:var(--mica-bg)}
+.vg-pdf canvas{background:#fff;border-radius:6px;box-shadow:0 2px 12px rgba(0,0,0,.35);max-width:100%;height:auto !important}
+</style>
 <!-- VISUAL-GRAFITE:FIM -->
 </body>
 </html>
