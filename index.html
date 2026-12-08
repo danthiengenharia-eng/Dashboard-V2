@@ -12201,7 +12201,8 @@ html.vg.vg-f-acento body:not(.light-mode){--vg-aur:radial-gradient(70% 45% at 0%
 html.vg.vg-f-acento body.light-mode{--vg-aur:radial-gradient(70% 45% at 0% 0%,rgba(var(--accent-rgb),.16),transparent 70%),radial-gradient(60% 40% at 100% 50%,rgba(var(--accent-rgb),.07),transparent 70%),radial-gradient(60% 40% at 15% 100%,rgba(var(--accent-rgb),.09),transparent 70%)}
 html.vg.vg-f-neutro body:not(.light-mode){--vg-aur:radial-gradient(70% 45% at 0% 0%,rgba(255,255,255,.07),transparent 70%)}
 html.vg.vg-f-neutro body.light-mode{--vg-aur:radial-gradient(70% 45% at 0% 0%,#fff,transparent 70%)}
-html.vg body{background:var(--mica-bg) !important;background-image:var(--vg-aur) !important;background-attachment:fixed !important;min-height:100vh}
+html.vg body{background:var(--mica-bg) !important;background-image:none !important;min-height:100vh}
+html.vg body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:var(--vg-aur)}
 html.vg body{--topbar-bg:var(--vg-bar);--chrome-fbar-bg:transparent;--chrome-border:var(--mica-border)}
 
 /* Barra de navegação de vidro */
@@ -12228,9 +12229,9 @@ html.vg .topbar .brand-logo-fallback::before{display:none !important}
 html.vg .card{background:var(--vg-gl) !important;border:1px solid var(--vg-glb) !important;border-radius:18px !important;box-shadow:inset 0 1px 0 var(--vg-glh),0 10px 30px var(--vg-sh);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%)}
 html.vg body:not(.light-mode) thead th{background:rgba(18,18,22,.92) !important;color:var(--text-muted) !important}
 html.vg body.light-mode thead th{background:rgba(246,246,250,.95) !important;color:var(--text-muted) !important}
-html.vg body:not(.light-mode) tbody tr>td{background:var(--vg-row) !important}
-html.vg body:not(.light-mode) tbody tr[class*="st-"]>td{background:color-mix(in srgb,var(--st,#8e8e93) 11%,var(--vg-row)) !important}
-html.vg body:not(.light-mode) tbody tr[class*="st-"]:hover>td,html.vg body:not(.light-mode) tbody tr:hover>td{background:color-mix(in srgb,var(--st,#8e8e93) 20%,rgba(34,34,40,.86)) !important}
+html.vg body:not(.light-mode) tbody tr:not(.os-card-row)>td{background:var(--vg-row) !important}
+html.vg body:not(.light-mode) tbody tr[class*="st-"]:not(.os-card-row)>td{background:color-mix(in srgb,var(--st,#8e8e93) 11%,var(--vg-row)) !important}
+html.vg body:not(.light-mode) tbody tr[class*="st-"]:not(.os-card-row):hover>td,html.vg body:not(.light-mode) tbody tr:not(.os-card-row):hover>td{background:color-mix(in srgb,var(--st,#8e8e93) 20%,rgba(34,34,40,.86)) !important}
 html.vg tbody tr:not(.os-card-row)>td{border-bottom:1px solid var(--mica-border) !important}
 @media (max-width:768px){html.vg .topbar .brand-logo-fallback{display:none !important}}
 html.vg .badge,html.vg .badge-atrasado,html.vg .badge-vence,html.vg .badge-folga{border-radius:999px !important}
@@ -12239,6 +12240,20 @@ html.vg body.light-mode .os-card{background:color-mix(in srgb,var(--st,#8e8e93) 
 html.vg .os-card-rail{flex-basis:4px;margin:12px 0 12px 8px;border-radius:4px}
 html.vg .os-card-val{font-variant-numeric:tabular-nums}
 
+/* Celular e tablet: sem desfoque nos cartões (deixava a rolagem travada); vidro só nas barras */
+@media (max-width:1024px),(hover:none){
+  html.vg .card,html.vg .os-card,html.vg .fbar-toggle-btn,html.vg .btn-export,html.vg .sf-btn,html.vg .drawer,html.vg .toast,html.vg .overlay.open{backdrop-filter:none !important;-webkit-backdrop-filter:none !important}
+  html.vg body:not(.light-mode) .card{background:rgba(26,26,31,.94) !important}
+  html.vg body.light-mode .card{background:rgba(255,255,255,.94) !important}
+  html.vg body:not(.light-mode) .os-card{background:color-mix(in srgb,var(--st,#8e8e93) 10%,#18181d) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.08) !important}
+  html.vg body.light-mode .os-card{background:color-mix(in srgb,var(--st,#8e8e93) 6%,#fff) !important;box-shadow:0 1px 2px rgba(0,0,0,.06) !important}
+  html.vg body:not(.light-mode) .drawer{background:#16161b !important}
+  html.vg body.light-mode .drawer{background:#f3f3f7 !important}
+  html.vg .drawer .ds{box-shadow:none !important}
+  html.vg body:not(.light-mode) tbody tr:not(.os-card-row)>td{background:#17171c !important}
+  html.vg body:not(.light-mode) tbody tr[class*="st-"]:not(.os-card-row)>td{background:color-mix(in srgb,var(--st,#8e8e93) 11%,#17171c) !important}
+  html.vg .twrap,html.vg .dbody{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+}
 /* Detalhe da OS */
 html.vg .drawer{background:var(--vg-bar) !important;backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);border-left:1px solid var(--vg-glb) !important;box-shadow:-20px 0 60px var(--vg-sh)}
 html.vg body:not(.light-mode) .drawer{background:rgba(22,22,27,.86) !important}
