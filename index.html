@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sistema Caixa Econômica — Dashboard</title>
+<title>Danthi · Ordens de Serviço</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Figtree:wght@600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://bernardo-castilho.github.io/DragDropTouch/DragDropTouch.js"></script>
@@ -12175,6 +12175,270 @@ window.ANALISE = (function () {
 })();
 </script>
 <!-- SISDEA-COMPLEMENTO:FIM -->
+<!-- VISUAL-GRAFITE:INICIO -->
+<!-- Visual Grafite (dez/2026): vidro, logo, tema claro/escuro/automático, cor de destaque e fundo.
+     Bloco independente: só muda aparência. Para voltar ao visual anterior: Aparência › "Usar visual anterior". -->
+<style id="vg-style">
+html.vg{--vg-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif}
+html.vg body{font-family:var(--vg-font)}
+html.vg body:not(.light-mode){
+  --mica-bg:#0c0c0f;--mica-surface:rgba(30,30,36,.72);--mica-surface-hover:rgba(255,255,255,.08);
+  --mica-border:rgba(255,255,255,.08);--mica-border-light:rgba(255,255,255,.14);
+  --vg-gl:rgba(255,255,255,.06);--vg-glb:rgba(255,255,255,.12);--vg-glh:rgba(255,255,255,.16);--vg-sh:rgba(0,0,0,.35);
+  --vg-bar:rgba(28,28,34,.62);--vg-row:rgba(22,22,27,.78);--vg-logo:#fff;
+  --text-primary:#f4f4f6;--text-secondary:#c3c3ca;--text-muted:#9a9aa2;
+  --vg-aur:radial-gradient(70% 45% at 0% 0%,rgba(72,48,128,.42),transparent 70%),radial-gradient(60% 40% at 100% 45%,rgba(160,0,0,.20),transparent 70%),radial-gradient(60% 40% at 15% 100%,rgba(136,20,56,.24),transparent 70%);
+}
+html.vg body.light-mode{
+  --mica-bg:#e9eaf0;--mica-surface:rgba(255,255,255,.78);--mica-surface-hover:rgba(0,0,0,.04);
+  --mica-border:rgba(0,0,0,.07);--mica-border-light:rgba(0,0,0,.11);
+  --vg-gl:rgba(255,255,255,.62);--vg-glb:rgba(255,255,255,.95);--vg-glh:#fff;--vg-sh:rgba(40,30,70,.10);
+  --vg-bar:rgba(255,255,255,.66);--vg-row:rgba(255,255,255,.80);--vg-logo:#A00000;
+  --text-primary:#16161a;--text-secondary:#45454d;--text-muted:#63636c;
+  --vg-aur:radial-gradient(70% 45% at 0% 0%,rgba(120,100,200,.22),transparent 70%),radial-gradient(60% 40% at 100% 45%,rgba(160,0,0,.09),transparent 70%),radial-gradient(60% 40% at 15% 100%,rgba(136,20,56,.11),transparent 70%);
+}
+html.vg.vg-f-acento body:not(.light-mode){--vg-aur:radial-gradient(70% 45% at 0% 0%,rgba(var(--accent-rgb),.30),transparent 70%),radial-gradient(60% 40% at 100% 50%,rgba(var(--accent-rgb),.14),transparent 70%),radial-gradient(60% 40% at 15% 100%,rgba(var(--accent-rgb),.20),transparent 70%)}
+html.vg.vg-f-acento body.light-mode{--vg-aur:radial-gradient(70% 45% at 0% 0%,rgba(var(--accent-rgb),.16),transparent 70%),radial-gradient(60% 40% at 100% 50%,rgba(var(--accent-rgb),.07),transparent 70%),radial-gradient(60% 40% at 15% 100%,rgba(var(--accent-rgb),.09),transparent 70%)}
+html.vg.vg-f-neutro body:not(.light-mode){--vg-aur:radial-gradient(70% 45% at 0% 0%,rgba(255,255,255,.07),transparent 70%)}
+html.vg.vg-f-neutro body.light-mode{--vg-aur:radial-gradient(70% 45% at 0% 0%,#fff,transparent 70%)}
+html.vg body{background:var(--mica-bg) !important;background-image:var(--vg-aur) !important;background-attachment:fixed !important;min-height:100vh}
+html.vg body{--topbar-bg:var(--vg-bar);--chrome-fbar-bg:transparent;--chrome-border:var(--mica-border)}
+
+/* Barra de navegação de vidro */
+html.vg .topbar{background:var(--vg-bar) !important;backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);box-shadow:inset 0 -1px 0 var(--mica-border)}
+html.vg .nav-ico{border-radius:10px}
+html.vg .nav-ico.active{background:rgba(var(--accent-rgb),.14) !important;color:var(--accent) !important}
+html.vg .fbar-wrap{background:transparent !important;border-bottom:none !important}
+html.vg .fbar-toggle-btn,html.vg .btn-export,html.vg .sf-btn{border-radius:999px !important;background:var(--vg-gl) !important;border:1px solid var(--vg-glb) !important;box-shadow:inset 0 1px 0 var(--vg-glh);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+html.vg .btn-export{color:var(--accent) !important}
+html.vg .btn-export svg{stroke:currentColor}
+
+/* Logo no lugar do nome */
+.vg-logo{display:none;color:var(--vg-logo);line-height:0}
+.vg-logo svg{display:block;height:100%;width:auto}
+html.vg .topbar .brand-logo-fallback .vg-logo{display:block;height:26px}
+html.vg .topbar .brand-logo-fallback .brand-nm,html.vg .topbar .brand-logo-fallback .brand-sub,html.vg .topbar #brand-logo,html.vg .topbar>img{display:none !important}
+@media (min-width:1025px){html.vg .topbar .brand-logo-fallback{display:flex !important;align-items:center;padding:0 10px !important;border:none !important}}
+html.vg .topbar .brand-logo-fallback::before{display:none !important}
+@media (max-width:1024px){
+  html.vg .fbar-toggle .vg-logo{display:block;height:22px;margin:0 4px 0 2px;flex:0 0 auto}
+}
+
+/* Cartões e tabela de vidro */
+html.vg .card{background:var(--vg-gl) !important;border:1px solid var(--vg-glb) !important;border-radius:18px !important;box-shadow:inset 0 1px 0 var(--vg-glh),0 10px 30px var(--vg-sh);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%)}
+html.vg body:not(.light-mode) thead th{background:rgba(18,18,22,.92) !important;color:var(--text-muted) !important}
+html.vg body.light-mode thead th{background:rgba(246,246,250,.95) !important;color:var(--text-muted) !important}
+html.vg body:not(.light-mode) tbody tr>td{background:var(--vg-row) !important}
+html.vg body:not(.light-mode) tbody tr[class*="st-"]>td{background:color-mix(in srgb,var(--st,#8e8e93) 11%,var(--vg-row)) !important}
+html.vg body:not(.light-mode) tbody tr[class*="st-"]:hover>td,html.vg body:not(.light-mode) tbody tr:hover>td{background:color-mix(in srgb,var(--st,#8e8e93) 20%,rgba(34,34,40,.86)) !important}
+html.vg tbody tr:not(.os-card-row)>td{border-bottom:1px solid var(--mica-border) !important}
+@media (max-width:768px){html.vg .topbar .brand-logo-fallback{display:none !important}}
+html.vg .badge,html.vg .badge-atrasado,html.vg .badge-vence,html.vg .badge-folga{border-radius:999px !important}
+html.vg .os-card{border-radius:18px !important;border:1px solid var(--vg-glb) !important;box-shadow:inset 0 1px 0 var(--vg-glh),0 6px 18px var(--vg-sh);background:color-mix(in srgb,var(--st,#8e8e93) 9%,var(--vg-row)) !important;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+html.vg body.light-mode .os-card{background:color-mix(in srgb,var(--st,#8e8e93) 6%,rgba(255,255,255,.82)) !important}
+html.vg .os-card-rail{flex-basis:4px;margin:12px 0 12px 8px;border-radius:4px}
+html.vg .os-card-val{font-variant-numeric:tabular-nums}
+
+/* Detalhe da OS */
+html.vg .drawer{background:var(--vg-bar) !important;backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);border-left:1px solid var(--vg-glb) !important;box-shadow:-20px 0 60px var(--vg-sh)}
+html.vg body:not(.light-mode) .drawer{background:rgba(22,22,27,.86) !important}
+html.vg body.light-mode .drawer{background:rgba(244,244,248,.90) !important}
+html.vg .dhd{background:transparent !important;border-bottom:1px solid var(--mica-border) !important}
+html.vg .drawer .ds{background:var(--vg-gl) !important;border:1px solid var(--vg-glb) !important;border-radius:16px !important;padding:12px 14px !important;box-shadow:inset 0 1px 0 var(--vg-glh);margin-bottom:12px}
+html.vg .drawer .ds h3{border:none !important;background:none !important;font-size:11px !important;letter-spacing:.08em;color:var(--text-muted) !important;padding:0 0 8px !important;margin:0 !important}
+html.vg body #d-item-badge.d-item-badge{border-radius:999px !important;background:rgba(var(--accent-rgb),.16) !important;color:var(--accent) !important;border:1px solid rgba(var(--accent-rgb),.35) !important}
+html.vg .cbtn,html.vg .btn-edit-drawer,html.vg .btn-save-drawer{border-radius:12px !important;background:var(--vg-gl) !important;border:1px solid var(--vg-glb) !important;box-shadow:inset 0 1px 0 var(--vg-glh)}
+html.vg .btn-edit-drawer{color:var(--accent) !important}
+html.vg .stbtn{border-radius:999px !important;padding:7px 13px !important;text-shadow:none !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+html.vg .overlay.open{background:rgba(0,0,0,.28) !important;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+html.vg .toast{border-radius:999px !important;backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px)}
+
+/* Tablet (iPad em pé, iPhone Duo aberto): barra inferior inteira, sem rolar */
+@media (min-width:769px) and (max-width:1024px){
+  html.vg .topbar{width:auto !important;right:0 !important;overflow:visible !important;justify-content:center !important}
+  html.vg .topbar .nav-ico{width:auto !important;min-width:72px;padding:0 8px}
+  html.vg #btn-dark{display:none !important}
+  html.vg .main,html.vg .fbar-wrap{margin-left:0 !important}
+}
+/* Duas colunas no iPad e no iPhone Duo aberto: lista à esquerda, OS à direita */
+@media (min-width:769px) and (max-width:1280px){
+  html.vg.vg-2p .drawer{width:min(470px,54vw) !important}
+  html.vg.vg-2p .overlay{opacity:0 !important;pointer-events:none !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important}
+  html.vg.vg-2p .main,html.vg.vg-2p .fbar-wrap{margin-right:min(470px,54vw) !important}
+  html.vg.vg-2p #tab-os thead th:nth-child(n+4):not(:nth-child(10)),html.vg.vg-2p #tab-os tbody td:nth-child(n+4):not(:nth-child(10)){display:none !important}
+  html.vg.vg-2p #tab-os thead th:nth-child(2),html.vg.vg-2p #tab-os tbody td:nth-child(2){display:none !important}
+  html.vg.vg-2p #tab-os thead th:nth-child(3),html.vg.vg-2p #tab-os tbody td:nth-child(3){min-width:0 !important;white-space:normal}
+  html.vg.vg-2p #tab-os tbody tr.vg-sel>td{box-shadow:inset 0 0 0 9999px rgba(var(--accent-rgb),.14)}
+  html.vg.vg-2p .twrap{overflow-x:hidden !important}
+  html.vg.vg-2p .topbar{right:min(470px,54vw) !important;justify-content:space-around !important;overflow:hidden !important}
+  html.vg.vg-2p .topbar .nav-ico{min-width:52px !important;width:auto !important;flex:0 1 auto;padding:0 4px !important}
+  html.vg.vg-2p .topbar .nav-ico .tip{font-size:9px !important;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  html.vg.vg-2p .fbar-toggle #ag-chip>span:not(.ag-bola),html.vg.vg-2p #fcnt{display:none !important}
+}
+
+@media (min-width:1025px) and (max-width:1280px){
+  html.vg.vg-2p .topbar{margin-right:min(470px,54vw) !important}
+  html.vg.vg-2p .topbar .nav-ico>.tip,html.vg.vg-2p .topbar .split-wrap{display:none !important}
+  html.vg.vg-2p .topbar .nav-ico{padding:0 10px !important}
+}
+/* Celular e tablet: aviso dos agentes vai para a barra de cima (não cobre a lista) */
+@media (max-width:1024px){
+  html.vg .fbar-toggle #ag-chip{position:static !important;right:auto !important;bottom:auto !important;box-shadow:none !important;padding:6px 10px !important;font-size:11px !important;background:var(--vg-gl) !important;border:1px solid var(--vg-glb) !important;flex:0 0 auto}
+}
+@media (max-width:576px){
+  html.vg .fbar-toggle #ag-chip>span:not(.ag-bola){display:none}
+  html.vg .fbar-toggle #ag-chip::after{content:"Agentes"}
+}
+@media (max-width:1024px){
+  html.vg #ag-painel{top:56px !important;bottom:auto !important;max-height:70vh !important}
+  html.vg #vg-ap-btn{display:inline-flex}
+}
+
+/* Botão e painel Aparência */
+#vg-ap-btn{display:none;align-items:center;justify-content:center;width:34px;height:34px;border-radius:999px;border:1px solid var(--vg-glb,var(--mica-border));background:var(--vg-gl,transparent);color:var(--text-primary);cursor:pointer;flex:0 0 auto;padding:0}
+#vg-ap-btn svg,#btn-dark svg{width:17px;height:17px}
+html:not(.vg) #vg-ap-btn{display:none !important}
+#vg-ap{position:fixed;z-index:100001;width:min(320px,calc(100vw - 24px));padding:14px;border-radius:22px;background:var(--vg-bar,var(--mica-surface));border:1px solid var(--vg-glb,var(--mica-border));box-shadow:inset 0 1px 0 var(--vg-glh,transparent),0 20px 60px rgba(0,0,0,.35);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);color:var(--text-primary);font-family:var(--vg-font,inherit);display:none}
+body:not(.light-mode) #vg-ap{background:rgba(30,30,36,.96)}
+body.light-mode #vg-ap{background:rgba(250,250,252,.96)}
+#vg-ap.open{display:block}
+#vg-ap h4{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);margin:12px 0 8px}
+#vg-ap h4:first-child{margin-top:0}
+.vg-seg{display:flex;padding:3px;border-radius:12px;background:var(--mica-surface-hover)}
+.vg-seg button{flex:1;border:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:13px;padding:8px 4px;border-radius:9px;cursor:pointer}
+.vg-seg button.on{background:var(--vg-glh,#fff);color:var(--text-primary);font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+body:not(.light-mode) .vg-seg button.on{background:rgba(255,255,255,.16)}
+.vg-cores{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.vg-cor{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;color:var(--text-secondary);font:inherit;font-size:10px;cursor:pointer;padding:0}
+.vg-cor i{width:30px;height:30px;border-radius:50%;display:block;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+.vg-cor.on i{outline:2px solid var(--text-primary);outline-offset:2px}
+.vg-cor.on{color:var(--text-primary)}
+.vg-anterior{display:block;width:100%;margin-top:14px;border:0;background:none;color:var(--text-muted);font:inherit;font-size:12px;text-decoration:underline;cursor:pointer}
+@media (max-width:576px){#vg-ap{left:12px !important;right:12px !important;width:auto;top:auto !important;bottom:calc(84px + env(safe-area-inset-bottom)) !important}}
+</style>
+<script>
+(function(){
+  'use strict';
+  var LOGO='<svg viewBox="140 110 1292 1222" role="img" aria-label="Danthi Engenharia"><path fill="currentColor" fill-rule="evenodd" d="M755 127L456 277L456 717L156 868L156 1315L755 1315ZM647 302L564 344L564 663L647 621ZM647 742L264 935L264 1207L647 1207ZM817 127L1116 277L1116 624L1015 573L1015 348L925 302L925 621L1416 868L1416 990L925 742L925 1207L1314 1207L1314 1030L1416 1081L1416 1315L817 1315Z"/></svg>';
+  var CORES=[
+    {k:'vermelho',n:'Danthi',l:'#A00000',d:'#ff8a85'},{k:'vinho',n:'Vinho',l:'#881438',d:'#f591b2'},
+    {k:'ambar',n:'Âmbar',l:'#a65300',d:'#ffbe5c'},{k:'verde',n:'Verde',l:'#17804a',d:'#6fdc9f'},
+    {k:'petroleo',n:'Petróleo',l:'#0f7377',d:'#5fd4d0'},{k:'azul',n:'Azul',l:'#1d5fd1',d:'#8ab8ff'},
+    {k:'roxo',n:'Roxo',l:'#5b3cc4',d:'#b7a3ff'},{k:'grafite',n:'Grafite',l:'#2b2b30',d:'#ececf0'},
+    {k:'config',n:'Minha cor',l:null,d:null}
+  ];
+  var ls={get:function(k,d){try{var v=localStorage.getItem(k);return v==null?d:v;}catch(e){return d;}},set:function(k,v){try{localStorage.setItem(k,v);}catch(e){}}};
+  var root=document.documentElement;
+  if(ls.get('vg-off','0')==='1')return; // visual anterior escolhido
+  root.classList.add('vg');
+  var mq=window.matchMedia?window.matchMedia('(prefers-color-scheme: light)'):null;
+  function escuroAgora(){return !document.body.classList.contains('light-mode');}
+  function corCfg(){try{var c=JSON.parse(localStorage.getItem(typeof _DCEF_KEY!=='undefined'?_DCEF_KEY:'dcef_config_v1')||'{}');return c.cor||'#00478E';}catch(e){return '#00478E';}}
+
+  // Cor de destaque: entra por cima da cor das Configurações, sem apagá-la
+  var origBrand=window.applyBranding;
+  if(typeof origBrand==='function'){
+    window.applyBranding=function(c){
+      c=c||{};var k=ls.get('vg-acento','vermelho'),p=null;
+      for(var i=0;i<CORES.length;i++)if(CORES[i].k===k)p=CORES[i];
+      var c2=c;
+      if(p&&p.l){c2={};for(var x in c)c2[x]=c[x];c2.cor=p.l;c2.corEsc=c2.cor;}
+      var r=origBrand.call(this,c2);
+      document.title='Danthi · Ordens de Serviço';
+      return r;
+    };
+    try{applyBranding=window.applyBranding;}catch(e){}
+  }
+  function reaplicar(){
+    var c={};try{c=JSON.parse(localStorage.getItem(typeof _DCEF_KEY!=='undefined'?_DCEF_KEY:'dcef_config_v1')||'{}');}catch(e){}
+    if(typeof window.applyBranding==='function')window.applyBranding(c);
+  }
+  // Tema: claro, escuro ou automático (segue o aparelho)
+  function aplicarTema(){
+    var t=ls.get('vg-tema','auto'),querClaro=t==='claro'||(t==='auto'&&mq&&mq.matches);
+    var claro=document.body.classList.contains('light-mode');
+    if(querClaro!==claro&&typeof window.toggleDark==='function')window.toggleDark(); else reaplicar();
+    var bd=document.getElementById('btn-dark');if(bd)bd.innerHTML=ICON_AP;
+  }
+  function aplicarFundo(){
+    var f=ls.get('vg-fundo','danthi');
+    root.classList.remove('vg-f-acento','vg-f-neutro');
+    if(f!=='danthi')root.classList.add('vg-f-'+f);
+  }
+  var ICON_AP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>';
+
+  // Painel Aparência
+  var ap;
+  function montarPainel(){
+    ap=document.createElement('div');ap.id='vg-ap';ap.setAttribute('role','dialog');ap.setAttribute('aria-label','Aparência');
+    document.body.appendChild(ap);ap.addEventListener('click',function(e){e.stopPropagation();});desenhar();
+    document.addEventListener('click',function(e){if(ap.classList.contains('open')&&!ap.contains(e.target)&&!e.target.closest('#vg-ap-btn,#btn-dark'))ap.classList.remove('open');});
+    document.addEventListener('keydown',function(e){if(e.key==='Escape')ap.classList.remove('open');});
+  }
+  function desenhar(){
+    var t=ls.get('vg-tema','auto'),a=ls.get('vg-acento','vermelho'),f=ls.get('vg-fundo','danthi'),h='';
+    h+='<h4>Tema</h4><div class="vg-seg">'+[['claro','Claro'],['escuro','Escuro'],['auto','Automático']].map(function(o){return '<button type="button" data-tema="'+o[0]+'" class="'+(t===o[0]?'on':'')+'">'+o[1]+'</button>';}).join('')+'</div>';
+    h+='<h4>Cor de destaque</h4><div class="vg-cores">'+CORES.map(function(c){var cor=c.l||corCfg();var mostra=escuroAgora()&&c.d?c.d:cor;return '<button type="button" class="vg-cor'+(a===c.k?' on':'')+'" data-cor="'+c.k+'" title="'+c.n+'"><i style="background:'+(c.k==='config'?'conic-gradient(from 0deg,'+mostra+','+mostra+' 50%,transparent 50%),'+mostra+'55':mostra)+'"></i>'+c.n+'</button>';}).join('')+'</div>';
+    h+='<h4>Fundo</h4><div class="vg-seg">'+[['danthi','Danthi'],['acento','Destaque'],['neutro','Neutro']].map(function(o){return '<button type="button" data-fundo="'+o[0]+'" class="'+(f===o[0]?'on':'')+'">'+o[1]+'</button>';}).join('')+'</div>';
+    h+='<button type="button" class="vg-anterior" data-anterior="1">Usar visual anterior</button>';
+    ap.innerHTML=h;
+    ap.querySelectorAll('[data-tema]').forEach(function(b){b.onclick=function(){ls.set('vg-tema',b.dataset.tema);aplicarTema();desenhar();};});
+    ap.querySelectorAll('[data-cor]').forEach(function(b){b.onclick=function(){ls.set('vg-acento',b.dataset.cor);reaplicar();desenhar();};});
+    ap.querySelectorAll('[data-fundo]').forEach(function(b){b.onclick=function(){ls.set('vg-fundo',b.dataset.fundo);aplicarFundo();desenhar();};});
+    ap.querySelector('[data-anterior]').onclick=function(){ls.set('vg-off','1');location.reload();};
+  }
+  function abrirPainel(btn){
+    if(!ap)montarPainel(); else desenhar();
+    if(ap.classList.contains('open')){ap.classList.remove('open');return;}
+    ap.classList.add('open');
+    var r=btn.getBoundingClientRect(),w=ap.offsetWidth,h=ap.offsetHeight;
+    var left=Math.max(12,Math.min(window.innerWidth-w-12,r.right-w));
+    var top=r.bottom+8; if(top+h>window.innerHeight-12)top=Math.max(12,r.top-h-8);
+    ap.style.left=left+'px';ap.style.top=top+'px';
+  }
+  window.vgAparencia=abrirPainel;
+
+  function montar(){
+    // Logo no lugar do nome escrito
+    var fb=document.getElementById('brand-fallback');
+    if(fb&&!fb.querySelector('.vg-logo')){var s=document.createElement('span');s.className='vg-logo';s.innerHTML=LOGO;fb.insertBefore(s,fb.firstChild);}
+    var tg=document.querySelector('.fbar-toggle');
+    if(tg&&!tg.querySelector('.vg-logo')){var m=document.createElement('span');m.className='vg-logo';m.innerHTML=LOGO;tg.insertBefore(m,tg.firstChild);}
+    // Botão Aparência: no computador ocupa o lugar da lua; no celular/tablet fica na barra de cima
+    var bd=document.getElementById('btn-dark');
+    if(bd){bd.onclick=function(e){e.stopPropagation();abrirPainel(bd);};bd.title='Aparência';bd.innerHTML=ICON_AP;}
+    if(tg&&!document.getElementById('vg-ap-btn')){
+      var b=document.createElement('button');b.type='button';b.id='vg-ap-btn';b.title='Aparência';b.setAttribute('aria-label','Aparência');b.innerHTML=ICON_AP;
+      b.onclick=function(e){e.stopPropagation();abrirPainel(b);};
+      var ex=document.getElementById('export-wrap');tg.insertBefore(b,ex||null);
+    }
+    aplicarFundo();aplicarTema();
+    if(mq&&mq.addEventListener)mq.addEventListener('change',function(){if(ls.get('vg-tema','auto')==='auto')aplicarTema();});
+    // Aviso dos agentes: no celular/tablet vai para a barra de cima
+    var mqT=window.matchMedia('(max-width:1024px)');
+    function moverChip(){
+      var c=document.getElementById('ag-chip');if(!c||!tg)return;
+      if(mqT.matches){if(c.parentNode!==tg)tg.insertBefore(c,document.getElementById('vg-ap-btn')||null);}
+      else if(c.parentNode!==document.body)document.body.appendChild(c);
+    }
+    moverChip();
+    new MutationObserver(moverChip).observe(document.body,{childList:true});
+    if(mqT.addEventListener)mqT.addEventListener('change',moverChip);
+    // Duas colunas no iPad / Duo aberto quando a OS está aberta
+    var dw=document.getElementById('drawer');
+    function marcar(){
+      var on=dw&&dw.classList.contains('open');root.classList.toggle('vg-2p',!!on);
+      document.querySelectorAll('#tbody tr.vg-sel').forEach(function(t){t.classList.remove('vg-sel');});
+      var cos=(typeof COS!=='undefined')?COS:null,fil=(typeof FIL!=='undefined')?FIL:null;
+      if(on&&cos&&fil){var i=fil.indexOf(cos);var rows=document.querySelectorAll('#tbody tr');if(i>=0&&rows[i])rows[i].classList.add('vg-sel');}
+    }
+    if(dw)new MutationObserver(marcar).observe(dw,{attributes:true,attributeFilter:['class']});
+    var tb=document.getElementById('tbody');if(tb)new MutationObserver(function(){if(root.classList.contains('vg-2p'))marcar();}).observe(tb,{childList:true});
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',montar);else montar();
+})();
+</script>
+<!-- VISUAL-GRAFITE:FIM -->
 </body>
 </html>
 
