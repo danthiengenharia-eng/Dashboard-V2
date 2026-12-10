@@ -12084,6 +12084,107 @@ window.ANALISE = (function () {
 })();
 </script>
 <!-- AGENTES:FIM -->
+<!-- CENTRAL:INICIO — a Central Danthi do Mac dentro do dashboard (celular, iPad, outro computador), pelo Google Drive.
+     O Mac (central/ponte.py) publica central_estado.json na pasta raiz dos laudos e atende central_pedido_<id>.json.
+     A tela é a mesma página da Central (central.html), aberta num quadro; ela chama window.CentralDrive. -->
+<script>
+(function () {
+  const ESTADO = 'central_estado.json', ESPERA = 120000, PASSO = 2500;
+  const pausa = ms => new Promise(r => setTimeout(r, ms));
+  const novoId = () => Date.now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(6)), b => (b % 36).toString(36)).join('');
+  const lixeira = async id => {
+    try { await gapi.client.drive.files.update({ fileId: id, resource: { trashed: true }, supportsAllDrives: true }); }
+    catch (e) { console.warn('[central] não apaguei o arquivo temporário', e); }
+  };
+  async function achar(nome) {
+    const r = await gapi.client.drive.files.list({ q: "name='" + nome + "' and '" + CFG.DID + "' in parents and trashed=false", fields: 'files(id,modifiedTime)', orderBy: 'modifiedTime desc', pageSize: 5, supportsAllDrives: true, includeItemsFromAllDrives: true });
+    return r.result.files || [];
+  }
+  async function baixar(id) {
+    const r = await fetch('https://www.googleapis.com/drive/v3/files/' + id + '?alt=media&supportsAllDrives=true', { headers: { Authorization: 'Bearer ' + TOKEN }, cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
+  function exigirLogin() { if (!AUTH || !CFG.DID) throw new Error('Entre com Google no dashboard para ver a Central.'); }
+
+  async function estado() {
+    exigirLogin();
+    const arqs = await achar(ESTADO);
+    if (!arqs.length) throw new Error('O Mac ainda não publicou a Central no Drive. Confira se a "Central" está online em Agentes.');
+    return baixar(arqs[0].id);
+  }
+
+  async function pedir(acao, corpo) {
+    exigirLogin();
+    const id = novoId(), nome = 'central_resposta_' + id + '.json';
+    const p = { versao: 1, id: id, criado_em: new Date().toISOString(), acao: acao };
+    if (corpo && corpo.os) p.os = String(corpo.os);
+    if (corpo && corpo.decisao) p.decisao = corpo.decisao;
+    const pedido = await criarJsonNaPasta('central_pedido_' + id + '.json', p, CFG.DID);
+    const inicio = Date.now();
+    while (Date.now() - inicio < ESPERA) {
+      await pausa(PASSO);
+      let arqs = [], d = null;
+      try { arqs = await achar(nome); if (arqs.length) d = await baixar(arqs[0].id); }
+      catch (e) { console.warn('[central] tentando de novo', e); continue; }       // rede do celular ou arquivo subindo
+      if (d && d.id === id) {
+        arqs.forEach(a => lixeira(a.id));
+        if (d.estado === 'pronto') return d.resultado;
+        throw new Error(d.erro || 'O Mac não conseguiu atender.');
+      }
+    }
+    if (pedido && pedido.id) await lixeira(pedido.id);                               // não executa depois, sem ninguém esperando
+    throw new Error('O Mac não respondeu em 2 minutos. Confira se ele está ligado, com o Google Drive aberto, e se a "Central" está online em Agentes.');
+  }
+
+  Object.defineProperty(window, 'CentralDrive', { value: Object.freeze({ estado: estado, pedir: pedir, aviso: m => showToast(m) }), writable: false, configurable: false });
+
+  // botão "Central" ao lado do aviso dos agentes, e a tela cheia com a Central
+  const chip = document.createElement('button');
+  chip.type = 'button'; chip.id = 'ct-chip'; chip.title = 'Central Danthi'; chip.style.display = 'none';
+  chip.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg><span>Central</span>';
+  const tela = document.createElement('div');
+  tela.id = 'ct-tela';
+  tela.innerHTML = '<div class="ct-barra"><b>Central Danthi</b><span class="ct-sub">pelo Mac, via Google Drive</span><button type="button" class="ct-x" aria-label="Fechar">✕</button></div>';
+  let quadro = null;
+  chip.onclick = () => {
+    if (!quadro) { quadro = document.createElement('iframe'); quadro.title = 'Central Danthi'; quadro.src = 'central.html'; tela.append(quadro); }
+    tela.classList.add('aberta'); document.documentElement.classList.add('ct-aberta');
+  };
+  tela.querySelector('.ct-x').onclick = () => { tela.classList.remove('aberta'); document.documentElement.classList.remove('ct-aberta'); };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && tela.classList.contains('aberta') && !(quadro && quadro.contentDocument && quadro.contentDocument.querySelector('#fundo[style*="flex"]'))) tela.querySelector('.ct-x').click(); });
+
+  const css = document.createElement('style');
+  css.textContent = '#ct-chip{align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid var(--mica-border,#333);background:var(--mica-bg,#0e0e10);color:var(--text-primary,#f2f2f4);font:inherit;font-size:12px;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.3);flex:0 0 auto}'
+    + '#ct-chip.solto{position:fixed;bottom:14px;z-index:210}'
+    + '#ct-tela{position:fixed;inset:0;z-index:100050;display:none;flex-direction:column;background:#0e0e10}#ct-tela.aberta{display:flex}html.ct-aberta,html.ct-aberta body{overflow:hidden}'
+    + '.ct-barra{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;background:#16161b;color:#f2f2f4;border-bottom:1px solid rgba(255,255,255,.08);font-size:14px}'
+    + '.ct-sub{font-size:12px;color:#a1a1aa}.ct-x{margin-left:auto;width:40px;height:40px;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:inherit;font-size:16px;cursor:pointer}'
+    + '#ct-tela iframe{flex:1;width:100%;border:0;background:#0e0e10;padding-bottom:env(safe-area-inset-bottom)}';
+  document.head.append(css);
+  document.body.append(chip, tela);
+
+  // fica sempre colado à esquerda do aviso dos agentes (na barra de cima no celular/iPad, no canto no computador)
+  function posicionar() {
+    const ag = document.getElementById('ag-chip');
+    const ver = AUTH && ag && ag.style.display !== 'none';
+    chip.style.display = ver ? 'flex' : 'none';
+    if (!ver) return;
+    if (ag.parentNode === document.body) {
+      if (chip.parentNode !== document.body) document.body.append(chip);
+      chip.classList.add('solto');
+      chip.style.right = (window.innerWidth - ag.getBoundingClientRect().left + 8) + 'px';
+      chip.style.bottom = getComputedStyle(ag).bottom;
+    } else {
+      chip.classList.remove('solto'); chip.style.right = ''; chip.style.bottom = '';
+      if (chip.nextSibling !== ag) ag.parentNode.insertBefore(chip, ag);
+    }
+  }
+  setInterval(posicionar, 1000);
+  addEventListener('resize', posicionar);
+})();
+</script>
+<!-- CENTRAL:FIM -->
 <!-- SISDEA-COMPLEMENTO:INICIO -->
 <script>
 /* Complemento do modelo SisDEA — inserido no dashboard por modelos/gerar_complemento_dashboard.py.
