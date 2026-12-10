@@ -159,6 +159,10 @@ main{padding:20px 24px 40px}
 .md-mod-lin{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;margin-top:6px;font-family:'JetBrains Mono',monospace}
 .md-det{margin-top:10px;font-size:12px;display:flex;flex-direction:column;gap:6px;cursor:default}
 .md-chk{display:flex;gap:10px;align-items:flex-start;font-size:13px;margin-top:12px;cursor:pointer}.md-chk input{width:20px;height:20px;flex:0 0 auto;margin-top:1px}
+.md-cand{border:1px solid var(--mica-border);border-radius:10px;padding:8px 12px;background:var(--mica-surface);cursor:pointer;font-size:12px}
+.md-cand.sel{border-color:rgba(156,4,4,.6);background:rgba(156,4,4,.08)}.md-cand.uso{border-color:rgba(34,197,94,.35)}
+.md-cand-l{display:flex;flex-wrap:wrap;gap:2px 12px;color:var(--text-secondary);font-size:11.5px;margin-top:3px}
+.md-tipos{display:flex;gap:8px;margin-top:8px}
 </style>
 <!-- VISUAL-GRAFITE:INICIO -->
 <!-- Visual Grafite (dez/2026): só aparência. Para voltar ao anterior, apague este bloco até VISUAL-GRAFITE:FIM. -->
@@ -702,7 +706,7 @@ async function lerModelo(acao, dados, msg){
   clearTimeout(MOD.t);
   if (msg) { const el = $('#md-msg'); if (el) el.textContent = msg; document.querySelectorAll('#modal button.btn').forEach(b => b.disabled = true); }
   let s;
-  try { s = await pedirModelo(acao || 'modelo', dados); }
+  try { s = await pedirModelo(acao || 'modelo', acao ? dados : (MOD.tipo ? {tipo: MOD.tipo} : dados)); }
   catch (e) {
     if (!MOD || MOD.os !== os_) return;
     if (!MOD.s) { fecharModelo(); alert(e.message); return; }
@@ -713,9 +717,12 @@ async function lerModelo(acao, dados, msg){
     return;
   }
   if (!MOD || MOD.os !== os_) return;                                  // fechou enquanto esperava
+  if (acao === 'modelo_preparar') MOD.cand = null;
+  if (acao === 'modelo_pesquisar') MOD.rascP = null;
   MOD.s = s; desenharModelo();
   const t = s.trabalho || {};
   if (t.andando) MOD.t = setTimeout(() => lerModelo(), 20000);          // acompanha a busca até terminar
+  else if (s.pesquisa && s.pesquisa.estado === 'rodando') MOD.t = setTimeout(() => lerModelo(), 60000);
 }
 function campoPergunta(p){
   const id = 'q-' + MOD.perg.push(p.chave);
@@ -740,6 +747,37 @@ function cartaoModelo(r, s){
       ${gravado ? '' : `<div class="acoes"><button class="btn" data-gravar="${r.idx}">Gravar o modelo nº ${r.numero}</button></div>`}
     </div>` : ''}</div>`;
 }
+function blocoOrigem(s, livre){
+  const c = s.candidatos || {lista: []}, sem = s.etapa === 'sem_ficha', emUso = s.origem && s.origem.os;
+  let h = '';
+  if (!c.tipo) h += `<div class="pv-aviso">${esc(c.motivo || 'Não consegui listar os modelos.')}</div>
+      <div class="md-tipos"><button class="btn" data-tipo="apartamento">Apartamento</button><button class="btn" data-tipo="casa">Casa</button></div>`;
+  else if (!c.lista.length) h += `<div class="pv-aviso">${esc(c.motivo || 'Nenhum modelo dessa tipologia na cidade: peça um novo banco de dados.')}</div>`;
+  else h += `<div class="md-lista">${c.lista.map(x => `<div class="md-cand ${MOD.cand === x.os ? 'sel' : ''} ${emUso === x.os ? 'uso' : ''}" data-os="${esc(x.os)}">
+      <b>${esc(x.os)}</b>${emUso === x.os ? ' <span class="badge b-ok">em uso</span>' : ''} · ${esc(x.motivo)}
+      <div class="md-cand-l"><span>bairro do avaliando: ${esc(x.bairro || '—')}</span><span>dados no bairro: ${esc(x.dados)}</span><span>${x.laudo ? 'com laudo' : 'sem laudo na pasta'}</span>${x.validade ? `<span>${esc(x.validade)}</span>` : ''}</div></div>`).join('')}</div>`;
+  const rot = sem ? (MOD.cand ? `Preparar com o modelo da ${esc(MOD.cand)}` : 'Preparar a ficha (modelo mais próximo)') : (MOD.cand && MOD.cand !== emUso ? `Usar o modelo da ${esc(MOD.cand)}` : 'Usar o modelo selecionado');
+  const botao = (sem && c.tipo) || (!sem && c.lista.length) ? `<div class="acoes"><button class="btn" id="md-usar" ${livre && (sem || (MOD.cand && MOD.cand !== emUso)) ? '' : 'disabled'}>${rot}</button></div>` : '';
+  return sem ? `<div class="pv-tit" style="margin-top:16px">Modelos que podem servir de origem${c.tipo ? ' · ' + esc(c.tipo) : ''}</div>${h}${botao}`
+             : `<details class="md-bloco"${MOD.cand ? ' open' : ''}><summary>Trocar o modelo de origem (${c.lista.length} na lista)</summary>${h}${botao}</details>`;
+}
+function blocoBanco(s){
+  const p = s.pesquisa, g = s.pesquisa_sugestao || {}, r = MOD.rascP || {};
+  const quando = p && p.atualizado ? p.atualizado.slice(11, 16) : '';
+  const rot = p ? ({rodando: 'Pesquisa de mercado em andamento', pronta: 'Pesquisa de mercado pronta', falhou: 'Pesquisa de mercado não concluída'}[p.estado] || 'Pesquisa de mercado') : '';
+  const linha = p ? `<div class="${p.estado === 'pronta' ? 'atual' : p.estado === 'falhou' ? 'pv-aviso' : 'md-trab'}">${esc(rot)}${quando ? ' (' + esc(quando) + ')' : ''}: ${esc(p.texto || '')}${p.estado === 'pronta' ? ' A amostra nova aparece na lista de modelos como PESQ.' : ''}</div>` : '';
+  if (p && p.estado === 'rodando') return linha;
+  const v = (k, d) => esc(r[k] != null ? r[k] : (d == null ? '' : d));
+  return linha + `<details class="md-bloco"${MOD.rascP ? ' open' : ''}><summary>Solicitar novo banco de dados (pesquisa de mercado)</summary>
+    <div class="campos">
+      <div class="campo largo md-q"><label>Cidade</label><input id="md-p-cid" value="${v('cidade', g.cidade)}" autocomplete="off"></div>
+      <div class="campo largo md-q"><label>Bairros (separados por vírgula)</label><input id="md-p-bai" value="${v('bairros', (g.bairros || []).join(', '))}" autocomplete="off"></div>
+      <div class="campo md-q"><label>Área mínima (m²)</label><input id="md-p-min" inputmode="numeric" value="${v('amin', g.area_min)}"></div>
+      <div class="campo md-q"><label>Área máxima (m²)</label><input id="md-p-max" inputmode="numeric" value="${v('amax', g.area_max)}"></div>
+    </div>
+    <div class="md-ajuda">${g.area_avaliando ? 'Avaliando com ' + esc(num(g.area_avaliando)) + ' m². ' : ''}Coleta de até ${esc(g.coleta || 190)} anúncios; a amostra fica com no máximo ${esc(g.teto || 150)} dados. As fotos são classificadas no Opus pelo seu plano Claude. Roda no Mac em segundo plano e pode levar bastante tempo; ao terminar, a amostra aparece na lista de modelos como PESQ.</div>
+    <div class="acoes"><button class="btn" id="md-pesq">Solicitar</button></div></details>`;
+}
 function desenharModelo(){
   const s = MOD.s, o = MOD.o, t = s.trabalho || {};
   MOD.perg = [];
@@ -752,13 +790,15 @@ function desenharModelo(){
                         : `<div class="pv-aviso">Último pedido (${esc(t.ultimo.acao)}, ${quando(t.ultimo.quando)}) NÃO FEITO: ${esc(t.ultimo.mensagem)}</div>`;
   const livre = !t.andando && !t.ocupado_com;
   let corpo = '';
+  const origemBloco = blocoOrigem(s, livre), bancoBloco = blocoBanco(s);
   if (s.etapa === 'sem_ficha') {
-    corpo = `<div class="pv-sub" style="margin-top:12px">Esta OS ainda não tem ficha do modelo. O agente escolhe o modelo de origem e preenche o que achar nos documentos e na vistoria; o que faltar aparece aqui para você responder.</div>
-      <div class="acoes"><button class="btn" data-acao="modelo_preparar" ${livre ? '' : 'disabled'}>Preparar a ficha</button></div>`;
+    corpo = `<div class="pv-sub" style="margin-top:12px">Esta OS ainda não tem ficha do modelo. Escolha o modelo de origem na lista (ou deixe o agente usar o primeiro, o mais próximo); ele preenche o que achar nos documentos e na vistoria, e o que faltar aparece aqui para você responder.</div>
+      ${origemBloco}${bancoBloco}`;
   } else if (s.etapa === 'erro') {
     corpo = `<div class="pv-aviso">${esc(s.erro)}</div>`;
   } else {
     corpo += `<div class="tipo">Modelo de origem: ${esc(s.origem.os)}${s.origem.motivo ? ' (' + esc(s.origem.motivo) + ')' : ''}${s.tipologia ? ' · ' + esc(s.tipologia) : ''}</div>`;
+    corpo += origemBloco + bancoBloco;
     if (s.avisos && s.avisos.length) corpo += `<details class="md-bloco"><summary>Avisos do agente (${s.avisos.length})</summary>${s.avisos.map(a => `<div class="pv-sub">• ${esc(a)}</div>`).join('')}</details>`;
     if (s.perguntas && s.perguntas.length) {
       corpo += `<div class="pv-tit" style="margin-top:16px">Falta informar (${s.perguntas.length})</div>
@@ -802,6 +842,30 @@ function desenharModelo(){
     if (conf && !confirm(s.gravado ? 'Buscar de novo desfaz o modelo gravado na cópia (a versão atual fica guardada). Buscar?' : 'Buscar os modelos de novo?')) return;
     lerModelo(b.dataset.acao, conf ? {confirmar: true} : {}, 'Pedindo ao Mac…');
   });
+  document.querySelectorAll('.md-cand').forEach(c => c.onclick = () => { MOD.cand = MOD.cand === c.dataset.os ? null : c.dataset.os; desenharModelo(); });
+  document.querySelectorAll('[data-tipo]').forEach(b => b.onclick = () => { MOD.tipo = b.dataset.tipo; MOD.cand = null; lerModelo('modelo', {tipo: MOD.tipo}, 'Pedindo a lista ao Mac…'); });
+  const usar = $('#md-usar');
+  if (usar) usar.onclick = () => {
+    const escolhida = MOD.cand, dados = {};
+    if (MOD.tipo) dados.tipo = MOD.tipo;
+    if (escolhida) dados.origem = escolhida;
+    if (s.etapa !== 'sem_ficha') {
+      if (!escolhida) { alert('Toque num modelo da lista para escolher.'); return; }
+      if (!confirm(`Usar o modelo da ${escolhida}?\n\nA ficha será refeita: o que foi respondido sai (a ficha anterior fica guardada no Mac) e será preciso buscar os modelos de novo.`)) return;
+      dados.confirmar = true;
+    }
+    lerModelo('modelo_preparar', dados, 'Pedindo ao Mac…');
+  };
+  const pesq = $('#md-pesq');
+  if (pesq) pesq.onclick = () => {
+    const cidade = $('#md-p-cid').value.trim(), bairros = $('#md-p-bai').value.split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
+    const amin = parseInt($('#md-p-min').value, 10), amax = parseInt($('#md-p-max').value, 10);
+    if (!cidade || !bairros.length || !(amin > 0) || !(amax > amin)) { alert('Confira a cidade, os bairros e a faixa de área (mínima menor que a máxima).'); return; }
+    if (!confirm(`Solicitar um novo banco de dados para a ${MOD.os}?\n\n${cidade}: ${bairros.join(', ')}\nÁrea de ${amin} a ${amax} m²\n\nRoda no Mac em segundo plano e pode levar bastante tempo.`)) return;
+    MOD.rascP = {cidade, bairros: bairros.join(', '), amin, amax};
+    lerModelo('modelo_pesquisar', {cidade, bairros, area_min: amin, area_max: amax}, 'Pedindo a pesquisa ao Mac…');
+  };
+  ['md-p-cid', 'md-p-bai', 'md-p-min', 'md-p-max'].forEach(id => { const el = $('#' + id); if (el) el.oninput = () => { MOD.rascP = {cidade: $('#md-p-cid').value, bairros: $('#md-p-bai').value, amin: $('#md-p-min').value, amax: $('#md-p-max').value}; }; });
   const sal = $('#md-salvar');
   if (sal) sal.onclick = () => {
     const respostas = {};
