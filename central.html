@@ -144,6 +144,21 @@ main{padding:20px 24px 40px}
 .acoes{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;align-items:center}
 .ok-msg{font-size:12px;color:var(--ok);margin-right:auto}
 .atual{font-size:11.5px;color:var(--ok);margin-top:4px}
+/* modelo (Central no dashboard) */
+.md-trab{margin-top:12px;padding:10px 12px;border:1px solid var(--mica-border-light);border-radius:10px;font-size:12.5px;background:var(--mica-surface)}
+.md-q select,.md-q input{background:rgba(255,255,255,.04);border:1px solid var(--mica-border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:16px;padding:9px 10px;width:100%;outline:none}
+.md-q select option{color:#111}
+.md-ajuda{font-size:11px;color:var(--text-muted);margin-top:4px;white-space:pre-wrap}
+.md-sug{font-size:11.5px;color:var(--text-secondary);margin-top:6px}.btn.mini{padding:3px 10px;min-height:0;font-size:11.5px;margin-left:6px}
+.md-bloco{margin-top:12px;font-size:12px}.md-bloco summary{cursor:pointer;color:var(--text-secondary);padding:6px 0}
+.md-pre{font-size:12px;margin-top:6px}.md-pre span{display:block;font-size:10.5px;color:var(--text-muted)}
+.md-lista{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.md-mod{border:1px solid var(--mica-border);border-radius:10px;padding:10px 12px;background:var(--mica-surface);cursor:pointer}
+.md-mod.aberto{border-color:rgba(156,4,4,.55)}.md-mod.grav{border-color:rgba(34,197,94,.35)}
+.md-mod-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.md-mod-top .badge{margin-left:0}.md-k{font-size:11.5px;color:var(--text-secondary)}
+.md-mod-lin{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;margin-top:6px;font-family:'JetBrains Mono',monospace}
+.md-det{margin-top:10px;font-size:12px;display:flex;flex-direction:column;gap:6px;cursor:default}
+.md-chk{display:flex;gap:10px;align-items:flex-start;font-size:13px;margin-top:12px;cursor:pointer}.md-chk input{width:20px;height:20px;flex:0 0 auto;margin-top:1px}
 </style>
 <!-- VISUAL-GRAFITE:INICIO -->
 <!-- Visual Grafite (dez/2026): só aparência. Para voltar ao anterior, apague este bloco até VISUAL-GRAFITE:FIM. -->
@@ -473,7 +488,8 @@ function card(o){
     <div class="val-s">arbítrio ${brl(o.valores.adm_min)} a ${brl(o.valores.adm_max)} (±15%)</div>
     ${o.compra_venda ? `<div class="val-s">compra e venda (SIOPI) ${brl(o.compra_venda)}</div>` : ''}
     <div class="val-s">${esc(o.valores.estimador.replace('Valores da ', '').replace(' para Nível de Confiança de', ' ·'))}</div></div>` : '';
-  return `<div class="card ${o.bloqueios.length ? 'bloq' : ''} ${o.valores ? 'clicavel' : ''}" ${o.valores ? `data-os="${esc(o.os)}"` : ''}>
+  const mod = !o.valores && REMOTO && COLS_MODELO.includes(o.coluna);    // no Mac, o modelo fica no painel de modelos
+  return `<div class="card ${o.bloqueios.length ? 'bloq' : ''} ${o.valores || mod ? 'clicavel' : ''}" ${o.valores || mod ? `data-os="${esc(o.os)}"` : ''} ${mod ? 'data-modelo="1"' : ''}>
     <div class="card-top"><span class="os">${esc(o.os)}</span>${prazoBadge(o)}</div>
     <div class="tipo">${esc(o.tipologia || '')} · ${esc(o.atividade || '')}${o.vistoria_tipo ? ' · ' + esc(o.vistoria_tipo) : ''}</div>
     ${o.coluna === 'manual' || o.coluna === 'laudo' ? '' : `<div class="passos">${passos}</div>`}
@@ -510,7 +526,7 @@ function desenharFila(){
       <div class="col-quem">${esc(QUEM[c.chave] || '')}</div>
       <div class="col-corpo">${lista.map(card).join('') || '<div class="vazia">nenhuma</div>'}</div></div>`;
   }).join('');
-  document.querySelectorAll('.card.clicavel').forEach(c => c.onclick = () => abrirDecisao(c.dataset.os));
+  document.querySelectorAll('.card.clicavel').forEach(c => c.onclick = () => c.dataset.modelo ? abrirModelo(c.dataset.os) : abrirDecisao(c.dataset.os));
 }
 
 function no(n){
@@ -668,9 +684,141 @@ async function gravarDecisao(){
   } catch (e) { $('#ok-msg').textContent = ''; alert('Não gravado: ' + e.message); $('#bt-gravar').disabled = false; }
 }
 function fecharDecisao(){ $('#fundo').style.display = 'none'; DEC = null; }
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && DEC) fecharDecisao(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && DEC) fecharDecisao(); if (e.key === 'Escape' && MOD) fecharModelo(); });
 
-carregar(); setInterval(() => { if (!DEC) carregar(); }, REMOTO ? 30000 : 20000);
+// ---------------------------------------------------------------- modelo (só pela Central no dashboard: no Mac há o painel de modelos)
+let MOD = null;
+const COLS_MODELO = ['ficha', 'modelo', 'entrega'];
+const num = x => x == null ? '—' : Number(x).toLocaleString('pt-BR', {maximumFractionDigits: 3});
+async function pedirModelo(acao, dados){ return REMOTO.pedir(acao, {os: MOD.os, dados: dados || {}}); }
+function abrirModelo(os_){
+  MOD = {os: os_, o: DADOS.fila.os.find(x => x.os === os_), aberto: null, rasc: {}};
+  $('#modal').innerHTML = `<div class="m-top"><span class="m-tit">${esc(os_)} · Modelo</span><button class="fechar" onclick="fecharModelo()">×</button></div><div class="pv-sub" style="margin-top:14px">Pedindo a ficha do modelo ao Mac pelo Google Drive (leva de alguns segundos a 1 minuto)…</div>`;
+  $('#fundo').style.display = 'flex';
+  lerModelo();
+}
+async function lerModelo(acao, dados, msg){
+  const os_ = MOD && MOD.os; if (!os_) return;
+  clearTimeout(MOD.t);
+  if (msg) { const el = $('#md-msg'); if (el) el.textContent = msg; document.querySelectorAll('#modal button.btn').forEach(b => b.disabled = true); }
+  let s;
+  try { s = await pedirModelo(acao || 'modelo', dados); }
+  catch (e) {
+    if (!MOD || MOD.os !== os_) return;
+    if (!MOD.s) { fecharModelo(); alert(e.message); return; }
+    alert((acao ? 'Não feito: ' : '') + e.message);               // a tela fica como estava, com o que foi digitado
+    const el = $('#md-msg'); if (el) el.textContent = '';
+    document.querySelectorAll('#modal button.btn').forEach(b => b.disabled = false);
+    if ($('#md-entregar')) $('#md-conf').onchange();
+    return;
+  }
+  if (!MOD || MOD.os !== os_) return;                                  // fechou enquanto esperava
+  MOD.s = s; desenharModelo();
+  const t = s.trabalho || {};
+  if (t.andando) MOD.t = setTimeout(() => lerModelo(), 20000);          // acompanha a busca até terminar
+}
+function campoPergunta(p){
+  const id = 'q-' + MOD.perg.push(p.chave);
+  const vs = typeof p.sugestao?.valor === 'number' ? String(p.sugestao.valor).replace('.', ',') : p.sugestao?.valor;
+  const sug = p.sugestao ? `<div class="md-sug">Sugestão: <b>${esc(vs)}</b> — ${esc(p.sugestao.origem)}${p.opcoes ? '' : ` <button type="button" class="btn mini" data-usar="${id}" data-v="${esc(vs)}">Usar</button>`}</div>` : '';
+  const ent = p.opcoes ? `<select id="${id}"><option value=""></option>${p.opcoes.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select>`
+    : `<input id="${id}" ${p.chave === 'data_vistoria' ? 'placeholder="DD/MM/AAAA" inputmode="numeric"' : p.chave === 'coordenadas' ? 'placeholder="-22.481;-44.456"' : ''} autocomplete="off">`;
+  return `<div class="campo largo md-q"><label>${esc(p.rotulo)}</label>${ent}${[p.instrucao, p.ajuda, p.dica].filter(Boolean).map(a => `<div class="md-ajuda">${esc(a)}</div>`).join('')}${sug}</div>`;
+}
+function cartaoModelo(r, s){
+  const cv = MOD.o && MOD.o.compra_venda, g = s.gravado, gravado = g && g.numero === r.numero && g.k === r.k;
+  const aberto = MOD.aberto === r.idx;
+  const etq = [r.ideal ? '<span class="badge b-ok">★ ideal</span>' : '', r.sugestao ? `<span class="badge b-neu">sugestão ${r.sugestao}</span>` : '', gravado ? '<span class="badge b-ok">gravado</span>' : ''].join('');
+  return `<div class="md-mod ${aberto ? 'aberto' : ''} ${gravado ? 'grav' : ''}" data-idx="${r.idx}">
+    <div class="md-mod-top"><b>Nº ${r.numero}</b><span class="md-k">${r.k} var · ${r.usados}/${r.total} dados</span>${etq}</div>
+    <div class="md-mod-lin"><span>${brl0(r.valor)}</span><span>${brl2(r.unitario)}/m²</span><span>R² ${num(r.r2)} / ${num(r.r2_aj)}</span><span>Fund. ${r.fund} · Prec. ${r.prec}</span>${cv ? `<span>${esc(contraCV(r.valor, cv).replace(' em relação à compra e venda', ' do C&V'))}</span>` : ''}<span>${r.alertas.length} ressalva(s)</span></div>
+    ${aberto ? `<div class="md-det">
+      <div><b>Variáveis</b> (dependente [${esc(r.dep || '')}]): ${r.variaveis.map(esc).join(', ')}</div>
+      <div><b>Dados excluídos:</b> ${r.excluidos.length ? r.excluidos.join(', ') : 'nenhum'} · Cook máx. ${num(r.cook)} · resíduo máx. ${num(r.residuo)}</div>
+      ${r.alertas.length ? r.alertas.map(a => `<div class="pv-aviso">• ${esc(a)}</div>`).join('') : '<div class="pv-sub">Sem ressalvas apontadas pelo agente. A análise é sua.</div>'}
+      ${r.extrapolacao.map(l => `<div class="pv-sub">${esc(l)}</div>`).join('')}
+      ${gravado ? '' : `<div class="acoes"><button class="btn" data-gravar="${r.idx}">Gravar o modelo nº ${r.numero}</button></div>`}
+    </div>` : ''}</div>`;
+}
+function desenharModelo(){
+  const s = MOD.s, o = MOD.o, t = s.trabalho || {};
+  MOD.perg = [];
+  const quando = x => new Date(x * 1000).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
+  let topo = '';
+  if (t.andando) topo = `<div class="md-trab">⏳ ${esc(t.andando.rotulo)} · desde ${quando(t.andando.desde)} (passo ${esc(t.andando.passo)}). Esta tela se atualiza sozinha; pode fechar e voltar depois.</div>`;
+  else if (t.ocupado_com) topo = `<div class="md-trab">O Mac está trabalhando na ${esc(t.ocupado_com)}. Busca, gravação e entrega daqui esperam ele terminar.</div>`;
+  if (!t.andando && t.ultimo && Date.now() / 1000 - t.ultimo.quando < 86400)
+    topo += t.ultimo.ok ? `<div class="atual">Último pedido (${esc(t.ultimo.acao)}, ${quando(t.ultimo.quando)}): feito.</div>`
+                        : `<div class="pv-aviso">Último pedido (${esc(t.ultimo.acao)}, ${quando(t.ultimo.quando)}) NÃO FEITO: ${esc(t.ultimo.mensagem)}</div>`;
+  const livre = !t.andando && !t.ocupado_com;
+  let corpo = '';
+  if (s.etapa === 'sem_ficha') {
+    corpo = `<div class="pv-sub" style="margin-top:12px">Esta OS ainda não tem ficha do modelo. O agente escolhe o modelo de origem e preenche o que achar nos documentos e na vistoria; o que faltar aparece aqui para você responder.</div>
+      <div class="acoes"><button class="btn" data-acao="modelo_preparar" ${livre ? '' : 'disabled'}>Preparar a ficha</button></div>`;
+  } else if (s.etapa === 'erro') {
+    corpo = `<div class="pv-aviso">${esc(s.erro)}</div>`;
+  } else {
+    corpo += `<div class="tipo">Modelo de origem: ${esc(s.origem.os)}${s.origem.motivo ? ' (' + esc(s.origem.motivo) + ')' : ''}${s.tipologia ? ' · ' + esc(s.tipologia) : ''}</div>`;
+    if (s.avisos && s.avisos.length) corpo += `<details class="md-bloco"><summary>Avisos do agente (${s.avisos.length})</summary>${s.avisos.map(a => `<div class="pv-sub">• ${esc(a)}</div>`).join('')}</details>`;
+    if (s.perguntas && s.perguntas.length) {
+      corpo += `<div class="pv-tit" style="margin-top:16px">Falta informar (${s.perguntas.length})</div>
+        <div class="campos">${s.perguntas.map(campoPergunta).join('')}</div>
+        <div class="acoes"><button class="btn" id="md-salvar">Salvar respostas</button></div>`;
+    } else if (s.etapa === 'pronta') {
+      corpo += `<div class="atual">Ficha completa.</div><div class="acoes"><button class="btn" data-acao="modelo_buscar" ${livre ? '' : 'disabled'}>Buscar modelos</button></div>`;
+    }
+    if (s.preenchidos && s.preenchidos.length) corpo += `<details class="md-bloco"><summary>Preenchido pelo agente (${s.preenchidos.length}) · para conferir</summary>${s.preenchidos.map(p => `<div class="md-pre"><b>${esc(p.rotulo)}:</b> ${esc(p.valor)}<span>${esc(p.origem || '')}</span></div>`).join('')}</details>`;
+    if (s.modelos) {
+      corpo += `<div class="pv-tit" style="margin-top:18px">Modelos da busca (${s.modelos.length}) · o Nº é o do SisDEA · toque para ver e gravar</div>
+        ${(s.descartadas || []).map(d => `<div class="pv-sub">Variável descartada (o avaliando não está representado nos dados): ${esc(d)}</div>`).join('')}
+        <div class="md-lista">${s.modelos.map(r => cartaoModelo(r, s)).join('')}</div>`;
+    }
+    if (s.gravado) {
+      const g = s.gravado;
+      corpo += `<div class="previa"><div class="pv-tit">Modelo gravado na cópia</div>
+        <div class="pv-sub">Nº ${g.numero} · ${g.usados}/${g.total} dados · ${brl0(g.valor)}${o && o.compra_venda ? ' · ' + esc(contraCV(g.valor, o.compra_venda)) : ''}</div>
+        ${s.entrega === 'entregue' ? '<div class="atual">Já está na pasta da OS (04 - Produtos).</div>' : `
+          <label class="md-chk"><input type="checkbox" id="md-conf"> Conferi o modelo: variáveis, dados excluídos e ressalvas</label>
+          ${s.entrega === 'diferente' ? '<label class="md-chk"><input type="checkbox" id="md-subst"> A pasta da OS já tem outro modelo: substituir (saem o Resumo, o Relatório, a prévia dos valores e a decisão de valor feitos com ele)</label>' : ''}
+          <div class="acoes"><button class="btn" id="md-entregar" disabled>Entregar na pasta da OS</button></div>`}
+      </div>`;
+    }
+    if (s.etapa === 'feita' || s.etapa === 'gravada')
+      corpo += `<details class="md-bloco"><summary>Buscar de novo</summary><div class="pv-sub">Só se mudou algum dado da ficha.${s.gravado ? ' Desfaz o gravado na cópia (a versão atual fica guardada).' : ''}</div><div class="acoes"><button class="btn" data-acao="modelo_buscar" data-confirmar="1" ${livre ? '' : 'disabled'}>Buscar modelos de novo</button></div></details>`;
+  }
+  $('#modal').innerHTML = `<div class="m-top"><span class="m-tit">${esc(s.os)} · Modelo</span>${o ? prazoBadge(o) : ''}<button class="fechar" onclick="fecharModelo()">×</button></div>
+    ${topo}${corpo}<div class="acoes"><span class="ok-msg" id="md-msg"></span><button class="btn" onclick="lerModelo()">Atualizar</button><button class="btn" onclick="fecharModelo()">Fechar</button></div>`;
+  MOD.perg.forEach((chave, i) => { const el = $('#q-' + (i + 1)); if (MOD.rasc[chave] != null) el.value = MOD.rasc[chave]; el.oninput = el.onchange = () => { MOD.rasc[chave] = el.value; }; });
+  document.querySelectorAll('[data-usar]').forEach(b => b.onclick = () => { const el = $('#' + b.dataset.usar); el.value = b.dataset.v; el.oninput(); });
+  document.querySelectorAll('.md-mod').forEach(c => c.onclick = e => { if (e.target.closest('button')) return; MOD.aberto = MOD.aberto === Number(c.dataset.idx) ? null : Number(c.dataset.idx); desenharModelo(); });
+  document.querySelectorAll('[data-gravar]').forEach(b => b.onclick = () => {
+    const r = s.modelos.find(x => x.idx === Number(b.dataset.gravar));
+    if (!livre) { alert('Espere o Mac terminar o trabalho em andamento.'); return; }
+    if (!confirm(`Gravar o Modelo nº ${r.numero} do SisDEA na cópia de trabalho?\n\n${r.usados}/${r.total} dados · ${brl0(r.valor)}\n\nRessalvas:\n${r.alertas.map(a => '• ' + a).join('\n') || 'nenhuma apontada pelo agente'}`)) return;
+    lerModelo('modelo_gravar', {idx: r.idx, numero: r.numero, k: r.k}, 'Pedindo ao Mac para gravar…');
+  });
+  document.querySelectorAll('[data-acao]').forEach(b => b.onclick = () => {
+    const conf = !!b.dataset.confirmar;
+    if (conf && !confirm(s.gravado ? 'Buscar de novo desfaz o modelo gravado na cópia (a versão atual fica guardada). Buscar?' : 'Buscar os modelos de novo?')) return;
+    lerModelo(b.dataset.acao, conf ? {confirmar: true} : {}, 'Pedindo ao Mac…');
+  });
+  const sal = $('#md-salvar');
+  if (sal) sal.onclick = () => {
+    const respostas = {};
+    MOD.perg.forEach((chave, i) => { const v = $('#q-' + (i + 1)).value.trim(); if (v) respostas[chave] = v; });
+    if (!Object.keys(respostas).length) { alert('Preencha pelo menos um item.'); return; }
+    lerModelo('modelo_responder', {respostas}, 'Salvando no Mac…').then(() => { if (MOD && MOD.s && !MOD.s.perguntas?.length) MOD.rasc = {}; });
+  };
+  const ent = $('#md-entregar');
+  if (ent) {
+    const pode = () => { ent.disabled = !livre || !$('#md-conf').checked || ($('#md-subst') && !$('#md-subst').checked); };
+    $('#md-conf').onchange = pode; if ($('#md-subst')) $('#md-subst').onchange = pode;
+    ent.onclick = () => lerModelo('modelo_entregar', {conferido: true, substituir: !!($('#md-subst') && $('#md-subst').checked)}, 'Pedindo ao Mac para entregar…');
+  }
+}
+function fecharModelo(){ if (MOD) clearTimeout(MOD.t); $('#fundo').style.display = 'none'; MOD = null; }
+
+carregar(); setInterval(() => { if (!DEC && !MOD) carregar(); }, REMOTO ? 30000 : 20000);
 </script>
 </body>
 </html>

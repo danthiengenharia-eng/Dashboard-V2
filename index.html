@@ -12120,6 +12120,7 @@ window.ANALISE = (function () {
     const p = { versao: 1, id: id, criado_em: new Date().toISOString(), acao: acao };
     if (corpo && corpo.os) p.os = String(corpo.os);
     if (corpo && corpo.decisao) p.decisao = corpo.decisao;
+    if (corpo && corpo.dados) p.dados = corpo.dados;
     const pedido = await criarJsonNaPasta('central_pedido_' + id + '.json', p, CFG.DID);
     const inicio = Date.now();
     while (Date.now() - inicio < ESPERA) {
