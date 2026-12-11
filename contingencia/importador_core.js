@@ -219,12 +219,13 @@
     const matCart = (mat.match(/Cart[óo]rio:\s*(\d+)/) || [])[1] || '';
     const hoje = new Date(); const hojeISO = new Date(hoje.getTime() - hoje.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
     const reg = sugestaoRegiao(V);
-    pend.push('Região (infraestrutura, serviços, usos, padrão, via, contexto e influências): sugestão padrão de área urbana. Ajuste ao que o SIMIL marcaria para esta região.');
+    pend.push('Região (infraestrutura, serviços, usos, padrão, via, contexto e influências): não existe nos arquivos da OS. Preencher na ficha.');
 
     const infoComp = [];
     (conf._alertas || []).forEach(a => infoComp.push(a));
     if (ST && Array.isArray(ST.pontos)) ST.pontos.filter(p => /[ÔO]nus/i.test(p)).forEach(p => infoComp.push(p));
-    if (infoComp.length) pend.push('Informações complementares: trouxe os alertas e divergências da conferência. Reescreva como deve sair no laudo.');
+    pend.push('Pressupostos, interessado, documentos e informações complementares: não existem nos arquivos da OS. Preencher na ficha.');
+    if (infoComp.length) pend.push('Alertas da conferência para considerar: ' + infoComp.join(' | '));
 
     const docs = (conf._docs && conf._docs.length ? conf._docs : Object.keys(arqs).filter(p => /02 - Documentos\/[^/]+\.pdf$/i.test(p)).map(p => p.split('/').pop()));
     const sig = Object.assign({}, cfg.signatarios || {});
@@ -236,19 +237,16 @@
     if (faltaSig.length) pend.push('Signatários: falta ' + faltaSig.join(', ') + '. Preencha uma vez em "Dados dos signatários" no dashboard (ou no quadro 1 do importador).');
 
     const adjud = /adjudic|consolida/i.test(s(cfg.tipoVistoriaOS) + ' ' + s(conf['Produto']) + ' ' + s(conv.produtoDesc) + ' ' + s(conf['Descrição']) + ' ' + s(ST && ST.tipo_vistoria));
-    pend.push('Finalidade, interessado, situação e pressupostos: usei a regra de ' + (adjud ? 'imóvel adjudicado (conforme documentação)' : 'vistoria interna (conforme retratado em vistoria)') + '. Confira.');
+    pend.push('Finalidade e situação: usei a opção do SIMIL para ' + (adjud ? 'imóvel adjudicado' : 'vistoria interna') + '.');
     const semReq = V.requisito_nao_atendido === false || V.requisito_nao_atendido === undefined || V.requisito_nao_atendido === null;
     const comuns = {
       modeloNo: s(V.os), versao: '1', sigilo: '#INTERNO.CAIXA',
       unidadeDemandante: s(conv.demandante),
       uf, municipio, bairro, endereco, cep: s(conf['CEP']), cadMunicipal: conf._inscricao,
       finalidade: adjud ? 'Adjudicado' : 'Garantia',
-      objetivo: 'Valor de Compra e Venda', interessado: adjud ? 'Unidade CAIXA' : 'Cliente Agência ou de CCA',
-      pressupostos: adjud
-        ? 'Imóvel adjudicado: considerado tal como descrito na documentação disponibilizada e caracterizado pelos imóveis assemelhados da região.'
-        : 'Imóvel considerado conforme retratado na vistoria realizada em ' + dataBR(d.dataVistoria) + '.',
-      infraUrbana: reg.infra.join(', '), servicos: reg.servicos.join(', '), usosLogradouro: reg.usos.join(', '),
-      padraoRegiao: reg.padrao, viaAcesso: reg.via, contextoUrbano: 'Região Não Central', influVal: reg.influVal, influDes: reg.influDes,
+      objetivo: 'Valor de Compra e Venda', interessado: '',
+      pressupostos: '',
+      infraUrbana: '', servicos: '', usosLogradouro: '', padraoRegiao: '', viaAcesso: '', contextoUrbano: '', influVal: '', influDes: '',
       vistoria: s(d.tipoVistoria), dataVistoria: s(d.dataVistoria), ocupacao: s(d.ocupacao),
       orientacao: s(d.orientacao), vista: s(d.vista),
       pisosSecos: s(d.pisoSecas), pisosMolhados: s(d.pisosMolhadas), paredesMolhadas: s(d.paredesMolhadas),
@@ -266,7 +264,7 @@
       valorMin: Number.isFinite(vmin) ? String(vmin) : '', valorMax: Number.isFinite(vmax) ? String(vmax) : '',
       equacao: equacao,
       matNumero: matNum, matOficio: matOf ? matOf + 'º Ofício' : '', matCartorio: matCart ? 'CNS ' + matCart : '', matUF: uf, matCNM: conf._cnm,
-      documentos: docs.join('\n'), informacoes: [equacaoTexto(M)].concat(infoComp).filter(Boolean).join('\n'),
+      documentos: '', informacoes: '',
       rt: s(sig.rt), formacao: s(sig.formacao), crea: s(sig.crea), cpfMat: s(sig.cpfMat), empresa: s(sig.empresa), cnpj: s(sig.cnpj), repLegal: s(sig.repLegal), cpfRep: s(sig.cpfRep),
       local: municipio && uf ? municipio + '/' + uf : municipio, dataEmissao: hojeISO
     };
@@ -319,7 +317,7 @@
       st.divisao = COMODOS_UNID.filter(([k]) => int(d[k]) > 0).map(([k, n]) => int(d[k]) + ' ' + n).join(', ');
       st._equipamentos = equipParaFicha(V.equipamentos, EQUIP_FORM);
       st.equipamentos = EQUIP_FORM.filter(x => st._equipamentos.includes(x)).join(', ');
-      st._infraUrbana = reg.infra.slice(); st._servicosPublicos = reg.servicos.slice(); st._usosLogradouro = reg.usos.slice();
+      st._infraUrbana = []; st._servicosPublicos = []; st._usosLogradouro = [];
     }
 
     const fotos = (V.fotos || []).slice().sort((a, b) => (a.ordem || 0) - (b.ordem || 0)).map(f => ({ nome: f.nome, legenda: [f.legenda, f.descricao].filter(Boolean).join(' ') }));
@@ -342,8 +340,7 @@
       cep: comuns.cep, uf: comuns.uf, municipio: comuns.municipio, bairro: comuns.bairro,
       logradouro: titulo(endBase.replace(/,\s*\S+\s*$/, '')), numero: mNum ? mNum[1] : '', datum: 'SIRGAS 2000',
       tipoVistoria: s(d.tipoVistoria), dataVistoria: s(d.dataVistoria),
-      usosLogradouro: reg.usos.map(u => u), infraUrbana: reg.infra.slice(), servicos: reg.servicos.slice(),
-      padraoRegiao: reg.padrao, influVal: reg.influVal, influDes: reg.influDes, viaAcesso: reg.via, contextoUrbano: reg.contexto,
+      usosLogradouro: [], infraUrbana: [], servicos: [],
       padraoAcab: s(d.padraoAcabamento), paredes: s(d.paredesExternas || d.paredesInternas),
       pisosSecos: s(d.pisoSecas), pisosMolhados: s(d.pisosMolhadas), paredesMolhadas: s(d.paredesMolhadas),
       orientacao: s(d.orientacao), vista: s(d.vista), implantacao: s(d.insercao),
@@ -355,7 +352,7 @@
       tPosicao: s(d.terrenoPosicao), tCota: s(d.terrenoCota), tFormato: s(d.terrenoFormato), tInclinacao: s(d.terrenoInclinacao),
       tCerc: s(d.terrenoCercamento), tCercF: s(d.terrenoCercFrente), tCercLF: s(d.terrenoCercLateral), tVocacao: s(d.terrenoVocacao),
       tArea: String(numBR(d.terrenoArea) || ''), tTestada: String(numBR(d.terrenoTestada) || ''),
-      situacao: 'Imóvel avaliado considerado pronto, conforme projeto e especificações apresentados.',
+      situacao: '',
       tipoValor: 'Valor de mercado do imóvel considerado pronto', dataRef: s(d.dataVistoria),
       avGlobal: Number.isFinite(valor) ? String(valor) : '', eqPronto: comuns.equacao,
       reqMin: comuns.garantia ? 'Sim, Atendeu' : '',
