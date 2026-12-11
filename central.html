@@ -710,8 +710,10 @@ async function lerModelo(acao, dados, msg){
   catch (e) {
     if (!MOD || MOD.os !== os_) return;
     if (!MOD.s) { fecharModelo(); alert(e.message); return; }
-    alert((acao ? 'Não feito: ' : '') + e.message);               // a tela fica como estava, com o que foi digitado
-    const el = $('#md-msg'); if (el) el.textContent = '';
+    const el = $('#md-msg');
+    if (acao) { alert((/não chegou/.test(e.message) ? '' : 'Não feito: ') + e.message); if (el) el.textContent = ''; }  // a tela fica como estava, com o que foi digitado
+    else if (el) el.textContent = 'Não consegui atualizar agora: ' + e.message;   // atualização automática: sem janela
+    if (!acao && MOD.s.trabalho && MOD.s.trabalho.andando) MOD.t = setTimeout(() => lerModelo(), 30000);
     document.querySelectorAll('#modal button.btn').forEach(b => b.disabled = false);
     if ($('#md-entregar')) $('#md-conf').onchange();
     return;

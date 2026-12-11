@@ -12089,7 +12089,7 @@ window.ANALISE = (function () {
      A tela é a mesma página da Central (central.html), aberta num quadro; ela chama window.CentralDrive. -->
 <script>
 (function () {
-  const ESTADO = 'central_estado.json', ESPERA = 120000, PASSO = 2500;
+  const ESTADO = 'central_estado.json', ESPERA = 240000, PASSO = 3000;
   const pausa = ms => new Promise(r => setTimeout(r, ms));
   const novoId = () => Date.now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(6)), b => (b % 36).toString(36)).join('');
   const lixeira = async id => {
@@ -12135,7 +12135,7 @@ window.ANALISE = (function () {
       }
     }
     if (pedido && pedido.id) await lixeira(pedido.id);                               // não executa depois, sem ninguém esperando
-    throw new Error('O Mac não respondeu em 2 minutos. Confira se ele está ligado, com o Google Drive aberto, e se a "Central" está online em Agentes.');
+    throw new Error('A resposta do Mac não chegou em 4 minutos (o Google Drive pode estar lento). O pedido pode ter sido feito: toque em Atualizar para conferir antes de repetir. Se continuar, confira se o Mac está ligado e se a "Central" está online em Agentes.');
   }
 
   Object.defineProperty(window, 'CentralDrive', { value: Object.freeze({ estado: estado, pedir: pedir, aviso: m => showToast(m) }), writable: false, configurable: false });
