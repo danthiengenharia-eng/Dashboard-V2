@@ -87,6 +87,7 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
   const int = v => { const n = parseInt(String(v ?? '').replace(/\D/g, ''), 10); return Number.isFinite(n) ? n : 0; };
   const numBR = v => { if (v === undefined || v === null || v === '') return NaN; if (typeof v === 'number') return v; return Number(String(v).replace(/\./g, '').replace(',', '.')); };
   const r2 = n => Math.round(n * 100) / 100;
+  const dataBR = v => { const m = s(v).match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : s(v); };
   const fmtBR = (n, d = 2) => Number(n).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
   const titulo = t => s(t).toLowerCase().replace(/(^|[\s\/(-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/\b(De|Da|Do|Das|Dos|E)\b/g, w => w.toLowerCase());
 
@@ -165,6 +166,14 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     }
     return out;
   }
+  function lerEquacao(texto) {
+    if (!texto) return '';
+    const i = texto.search(/EQUA[ÇC][ÃA]O DE REGRESS[ÃA]O\s*:/i);
+    if (i < 0) return '';
+    const resto = texto.slice(i).replace(/^[^:]*:/, '');
+    const fim = resto.search(/FUN[ÇC][ÃA]O ESTIMATIVA|\n\s*\d{1,2}\)\s/i);
+    return (fim > 0 ? resto.slice(0, fim) : resto.slice(0, 1500)).replace(/[·•|]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
   // NBR 14653-2: III = 3 pts, II = 2, I = 1. Itens obrigatórios 2, 4, 5 e 6.
   function grauFundamentacao(p) {
     const soma = p.reduce((a, b) => a + b, 0);
@@ -226,7 +235,7 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     const mi = M.modelo_info;
     const reg = (mi.regressores || []).map(([n, f]) => `${n} (${f})`).join('; ');
     const dep = mi.dependente ? `Variável dependente: valor unitário (${mi.dependente}).` : '';
-    return `Regressão linear múltipla (SisDEA, modelo ${s(M.modelo)}): ${mi.n} dados de mercado, ${mi.k} variáveis independentes. ${dep} Regressores: ${reg}. ${s(M.estimador)}.`.replace(/\s+/g, ' ').trim();
+    return `Modelo de regressão linear múltipla (SisDEA, ${s(M.modelo)}): ${mi.n} dados de mercado, ${mi.k} variáveis independentes. ${dep} Variáveis: ${reg}. ${s(M.estimador)}.`.replace(/\s+/g, ' ').trim();
   }
 
   // ---------- montagem ----------
@@ -242,7 +251,10 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     const convTxt = arqs[acharArquivo(arqs, /01 - Convoca[^/]*\/[^/]+\.txt$/)] || '';
     const conv = lerConvocacao(convTxt);
     const relP = acharArquivo(arqs, /04 - Produtos\/Relat[^/]*\.rtf$/);
-    const graus = lerGraus(relP ? rtfParaTexto(arqs[relP]) : '');
+    const relTxt = relP ? rtfParaTexto(arqs[relP]) : '';
+    const graus = lerGraus(relTxt);
+    const equacao = lerEquacao(relTxt);
+    if (!equacao) pend.push('Não achei a equação de regressão no relatório estatístico (item 9).');
     const d = V.dados;
 
     const atividade = s(conf['Atividade'] || conv.atividade || cfg.atividade).toUpperCase();
@@ -292,8 +304,8 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     const faltaSig = Object.keys(NOMES_SIG).filter(k => !s(sig[k])).map(k => NOMES_SIG[k]);
     if (faltaSig.length) pend.push('Signatários: falta ' + faltaSig.join(', ') + '. Preencha uma vez em "Dados dos signatários" no dashboard (ou no quadro 1 do importador).');
 
-    const adjud = /adjudic|consolida/i.test(s(conf['Produto']) + ' ' + s(conv.produtoDesc) + ' ' + s(conf['Descrição']) + ' ' + s(ST && ST.tipo_vistoria));
-    pend.push('Finalidade e Interessado: usei "' + (adjud ? 'Adjudicado / Unidade CAIXA' : 'Garantia / Cliente Agência ou de CCA') + '" pelo produto da OS. Confira.');
+    const adjud = /adjudic|consolida/i.test(s(cfg.tipoVistoriaOS) + ' ' + s(conf['Produto']) + ' ' + s(conv.produtoDesc) + ' ' + s(conf['Descrição']) + ' ' + s(ST && ST.tipo_vistoria));
+    pend.push('Finalidade, interessado, situação e pressupostos: usei a regra de ' + (adjud ? 'imóvel adjudicado (conforme documentação)' : 'vistoria interna (conforme retratado em vistoria)') + '. Confira.');
     const semReq = V.requisito_nao_atendido === false || V.requisito_nao_atendido === undefined || V.requisito_nao_atendido === null;
     const comuns = {
       modeloNo: s(V.os), versao: '1', sigilo: '#INTERNO.CAIXA',
@@ -301,7 +313,9 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
       uf, municipio, bairro, endereco, cep: s(conf['CEP']), cadMunicipal: conf._inscricao,
       finalidade: adjud ? 'Adjudicado' : 'Garantia',
       objetivo: 'Valor de Compra e Venda', interessado: adjud ? 'Unidade CAIXA' : 'Cliente Agência ou de CCA',
-      pressupostos: '',
+      pressupostos: adjud
+        ? 'Imóvel adjudicado: considerado tal como descrito na documentação disponibilizada e caracterizado pelos imóveis assemelhados da região.'
+        : 'Imóvel considerado conforme retratado na vistoria realizada em ' + dataBR(d.dataVistoria) + '.',
       infraUrbana: reg.infra.join(', '), servicos: reg.servicos.join(', '), usosLogradouro: reg.usos.join(', '),
       padraoRegiao: reg.padrao, viaAcesso: reg.via, contextoUrbano: 'Região Não Central', influVal: reg.influVal, influDes: reg.influDes,
       vistoria: s(d.tipoVistoria), dataVistoria: s(d.dataVistoria), ocupacao: s(d.ocupacao),
@@ -314,14 +328,14 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
       _requirements: { gerais: [], fgts: [], compra: [] },
       performance: s(d.performancePercebida), ofertas: s(d.nivelOferta), liquidez: s(d.liquidezInferida), metodo: s(d.metodoEspecificacao),
       fundamentacao: graus.fundamentacao, precisao: graus.precisao,
-      situacao: 'Imóvel Considerado na Sua Real Condição',
+      situacao: adjud ? 'Situação Paradígma: Imóvel considerado como os imóveis assemelhados e/ou tal como descrito na documentação' : 'Imóvel Considerado na Sua Real Condição',
       tipoValor: 'Valor de Compra e Venda', dataRef: s(d.dataVistoria),
       areaRef: Number.isFinite(area) ? String(area) : '', valorUnit: unit === '' ? '' : String(unit),
       valorAvaliacao: Number.isFinite(valor) ? String(valor) : '', valorExtenso: Number.isFinite(valor) ? extenso(valor) : '',
       valorMin: Number.isFinite(vmin) ? String(vmin) : '', valorMax: Number.isFinite(vmax) ? String(vmax) : '',
-      equacao: equacaoTexto(M),
+      equacao: equacao,
       matNumero: matNum, matOficio: matOf ? matOf + 'º Ofício' : '', matCartorio: matCart ? 'CNS ' + matCart : '', matUF: uf, matCNM: conf._cnm,
-      documentos: docs.join('\n'), informacoes: infoComp.join('\n'),
+      documentos: docs.join('\n'), informacoes: [equacaoTexto(M)].concat(infoComp).filter(Boolean).join('\n'),
       rt: s(sig.rt), formacao: s(sig.formacao), crea: s(sig.crea), cpfMat: s(sig.cpfMat), empresa: s(sig.empresa), cnpj: s(sig.cnpj), repLegal: s(sig.repLegal), cpfRep: s(sig.cpfRep),
       local: municipio && uf ? municipio + '/' + uf : municipio, dataEmissao: hojeISO
     };
@@ -427,7 +441,7 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     return st;
   }
 
-  root.ImportadorSIMIL = { montarProjeto, rtfParaTexto, lerGraus, grauFundamentacao, extenso, FICHAS };
+  root.ImportadorSIMIL = { montarProjeto, rtfParaTexto, lerGraus, lerEquacao, grauFundamentacao, extenso, FICHAS };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>

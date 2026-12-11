@@ -7379,7 +7379,7 @@ async function gerarFichaContingencia(r){
     _setContStatus('Lendo '+quero.length+' arquivos da OS (o relatório estatístico pode levar alguns segundos)...');
     const arqs={};
     await Promise.all(quero.map(async([rel,f])=>{arqs[rel]=await _contTexto(f);}));
-    const res=ImportadorSIMIL.montarProjeto(arqs,{signatarios:_contSig(),atividade:r.atv});
+    const res=ImportadorSIMIL.montarProjeto(arqs,{signatarios:_contSig(),atividade:r.atv,tipoVistoriaOS:r.tv});
     const V=JSON.parse(arqs['simil_vistoria.json']);
     const fotosV=(V.fotos||[]).slice().sort((a,b)=>(a.ordem||0)-(b.ordem||0));
     const l03=p03?await _contListar(p03.id):[];
