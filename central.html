@@ -163,6 +163,17 @@ main{padding:20px 24px 40px}
 .md-cand.sel{border-color:rgba(156,4,4,.6);background:rgba(156,4,4,.08)}.md-cand.uso{border-color:rgba(34,197,94,.35)}
 .md-cand-l{display:flex;flex-wrap:wrap;gap:2px 12px;color:var(--text-secondary);font-size:11.5px;margin-top:3px}
 .md-tipos{display:flex;gap:8px;margin-top:8px}
+.md-grupo{font-size:11px;letter-spacing:.06em;color:var(--text-muted);margin:14px 0 2px;text-transform:uppercase}
+.md-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}
+.md-card{border:1px solid var(--mica-border);border-radius:10px;padding:8px 10px;background:var(--mica-surface);border-top:3px solid var(--c,#888)}
+.md-card small{display:block;font-size:10px;letter-spacing:.05em;color:var(--text-muted)}.md-card b{font-size:16px;font-family:'JetBrains Mono',monospace}.md-card span{display:block;font-size:11px;color:var(--text-secondary)}
+.md-regua{position:relative;height:74px;margin:14px 6px 4px;border-bottom:2px solid var(--mica-border)}
+.md-faixa{position:absolute;bottom:-14px;height:26px;background:rgba(59,130,246,.18);border:1px solid rgba(59,130,246,.6);border-radius:4px}
+.md-pt{position:absolute;bottom:-4px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--text-secondary)}
+.md-mk{position:absolute;bottom:0;width:2px;margin-left:-1px;background:var(--c)}.md-mk i{position:absolute;bottom:100%;font-style:normal;font-size:10.5px;font-weight:600;color:var(--c);white-space:nowrap;transform:translateX(-50%)}
+.md-barra{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 52px;gap:6px;align-items:center;font-size:11.5px;margin-top:4px}
+.md-barra .tr{height:10px;background:rgba(255,255,255,.04);border-radius:3px;position:relative;overflow:hidden}.md-barra .tr div{position:absolute;top:0;bottom:0;border-radius:3px}
+.md-tab{overflow-x:auto;margin-top:6px}.md-tab table{border-collapse:collapse;font-size:11px;white-space:nowrap}.md-tab td,.md-tab th{padding:4px 8px;border-bottom:1px solid var(--mica-border);text-align:left}.md-tab th{color:var(--text-muted);font-weight:600}
 </style>
 <!-- VISUAL-GRAFITE:INICIO -->
 <!-- Visual Grafite (dez/2026): só aparência. Para voltar ao anterior, apague este bloco até VISUAL-GRAFITE:FIM. -->
@@ -721,6 +732,7 @@ async function lerModelo(acao, dados, msg){
   if (!MOD || MOD.os !== os_) return;                                  // fechou enquanto esperava
   if (acao === 'modelo_preparar') MOD.cand = null;
   if (acao === 'modelo_pesquisar') MOD.rascP = null;
+  if (acao === 'modelo_responder' && dados && dados._editar) MOD.rascE = null;
   MOD.s = s; desenharModelo();
   const t = s.trabalho || {};
   if (t.andando) MOD.t = setTimeout(() => lerModelo(), 20000);          // acompanha a busca até terminar
@@ -737,7 +749,7 @@ function campoPergunta(p){
 function cartaoModelo(r, s){
   const cv = MOD.o && MOD.o.compra_venda, g = s.gravado, gravado = g && g.numero === r.numero && g.k === r.k;
   const aberto = MOD.aberto === r.idx;
-  const etq = [r.ideal ? '<span class="badge b-ok">★ ideal</span>' : '', r.sugestao ? `<span class="badge b-neu">sugestão ${r.sugestao}</span>` : '', gravado ? '<span class="badge b-ok">gravado</span>' : ''].join('');
+  const etq = [r.ideal ? '<span class="badge b-ok">★ ideal</span>' : '', r.sugestao ? `<span class="badge b-neu">sugestão ${r.sugestao}</span>` : '', r.refino != null && !r.ideal ? `<span class="badge b-neu">variante · ${(r.refino >= 0 ? '+' : '') + String(r.refino).replace('.', ',')}% do C&V</span>` : '', gravado ? '<span class="badge b-ok">gravado</span>' : ''].join('');
   return `<div class="md-mod ${aberto ? 'aberto' : ''} ${gravado ? 'grav' : ''}" data-idx="${r.idx}">
     <div class="md-mod-top"><b>Nº ${r.numero}</b><span class="md-k">${r.k} var · ${r.usados}/${r.total} dados</span>${etq}</div>
     <div class="md-mod-lin"><span>${brl0(r.valor)}</span><span>${brl2(r.unitario)}/m²</span><span>R² ${num(r.r2)} / ${num(r.r2_aj)}</span><span>Fund. ${r.fund} · Prec. ${r.prec}</span>${cv ? `<span>${esc(contraCV(r.valor, cv).replace(' em relação à compra e venda', ' do C&V'))}</span>` : ''}<span>${r.alertas.length} ressalva(s)</span></div>
@@ -762,6 +774,76 @@ function blocoOrigem(s, livre){
   const botao = (sem && c.tipo) || (!sem && c.lista.length) ? `<div class="acoes"><button class="btn" id="md-usar" ${livre && (sem || (MOD.cand && MOD.cand !== emUso)) ? '' : 'disabled'}>${rot}</button></div>` : '';
   return sem ? `<div class="pv-tit" style="margin-top:16px">Modelos que podem servir de origem${c.tipo ? ' · ' + esc(c.tipo) : ''}</div>${h}${botao}`
              : `<details class="md-bloco"${MOD.cand ? ' open' : ''}><summary>Trocar o modelo de origem (${c.lista.length} na lista)</summary>${h}${botao}</details>`;
+}
+function blocoEditar(s){
+  if (!s.campos || !s.campos.length) return '';
+  MOD.edit = [];
+  const r = MOD.rascE || {};
+  const um = c => {
+    const id = 'e-' + MOD.edit.push(c);
+    const v = r[c.chave] != null ? r[c.chave] : c.valor;
+    const ent = c.opcoes ? `<select id="${id}"><option value=""></option>${c.opcoes.map(([k, t]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`
+      : `<input id="${id}" value="${esc(v)}" autocomplete="off" ${c.chave === 'data_vistoria' ? 'inputmode="numeric"' : ''}>`;
+    const vs = c.sugestao ? (typeof c.sugestao.valor === 'number' ? String(c.sugestao.valor).replace('.', ',') : c.sugestao.valor) : null;
+    const sug = c.sugestao && c.falta && !c.opcoes ? `<div class="md-sug">Sugestão: <b>${esc(vs)}</b> — ${esc(c.sugestao.origem)} <button type="button" class="btn mini" data-usar="${id}" data-v="${esc(vs)}">Usar</button></div>` : '';
+    return `<div class="campo largo md-q"><label>${c.falta ? '● ' : ''}${esc(c.rotulo)}</label>${ent}${c.ajuda ? `<div class="md-ajuda">${esc(c.ajuda)}</div>` : ''}${sug}</div>`;
+  };
+  const av = s.campos.filter(c => c.grupo !== 'identificacao'), id_ = s.campos.filter(c => c.grupo === 'identificacao');
+  return `<details class="md-bloco"${MOD.rascE ? ' open' : ''}><summary>Dados do avaliando · ver e alterar (${s.campos.length})</summary>
+    <div class="md-grupo">Variáveis do modelo</div><div class="campos">${av.map(um).join('')}</div>
+    <div class="md-grupo">Identificação · preenchida pelo agente; altere só se precisar</div><div class="campos">${id_.map(um).join('')}</div>
+    <div class="md-ajuda">Só o que você mudar é enviado. Depois de alterar, busque os modelos de novo.</div>
+    <div class="acoes"><button class="btn" id="md-editar">Salvar alterações</button></div></details>`;
+}
+function blocoMercado(s, livre){
+  const m = s.mercado, cv = (MOD.o && MOD.o.compra_venda) || (m && m.compra_venda);
+  const botao = `<div class="acoes"><button class="btn" data-acao="modelo_mercado" ${livre && s.tem_resultado ? '' : 'disabled'}>${m ? 'Rodar o diagnóstico de novo' : 'Rodar diagnóstico de mercado'}</button></div>`;
+  if (!m) return `<details class="md-bloco"><summary>Diagnóstico de mercado (XGBoost)</summary><div class="pv-sub">${s.tem_resultado ? 'Estimativa de mercado por XGBoost na mesma amostra da busca, o que puxa o valor e os dados mais parecidos. É lastro para a justificativa: o valor do laudo vem da regressão.' : 'Busque os modelos primeiro: o diagnóstico usa a mesma amostra.'}</div>${botao}</details>`;
+  const g = s.gravado, vreg = (g && g.valor) || m.regressao.valor, nreg = (g && g.numero) || m.regressao.numero, f = m.faixa80 || [0, 0];
+  const pct = x => (x >= 0 ? '+' : '') + x.toFixed(1).replace('.', ',') + '%';
+  const card = (rot, val, sub, cor) => `<div class="md-card" style="--c:${cor}"><small>${rot}</small><b>${val}</b><span>${sub}</span></div>`;
+  const variantes = (s.modelos || []).filter(r => r.refino != null && !r.ideal);
+  const pts = [f[0], f[1], m.valor, ...m.comparaveis.map(c => c.total), ...variantes.map(r => r.valor)].concat(vreg ? [vreg] : [], cv ? [cv] : []);
+  let lo = Math.min(...pts), hi = Math.max(...pts); const fol = (hi - lo) * 0.08 || hi * 0.1; lo -= fol; hi += fol;
+  const X = v => ((v - lo) / (hi - lo) * 100).toFixed(2) + '%';
+  const mk = (v, cor, rot, alt) => { const x = (v - lo) / (hi - lo); return `<div class="md-mk" style="left:${X(v)};height:${alt}px;--c:${cor}"><i style="transform:translateX(${x < 0.25 ? '-4px' : x > 0.75 ? 'calc(-100% + 4px)' : '-50%'})">${rot}</i></div>`; };
+  const mil = v => Math.round(v / 1000).toLocaleString('pt-BR') + ' mil';
+  const regua = `<div class="md-regua"><div class="md-faixa" style="left:${X(f[0])};width:calc(${X(f[1])} - ${X(f[0])})"></div>
+    ${m.comparaveis.map(c => `<div class="md-pt" style="left:${X(c.total)}"></div>`).join('')}
+    ${variantes.map(r => `<div class="md-mk" style="left:${X(r.valor)};height:14px;--c:#a1a1aa"></div>`).join('')}
+    ${mk(m.valor, '#3b82f6', 'Mercado ' + mil(m.valor), 22)}${vreg ? mk(vreg, '#dc2626', 'Regressão ' + mil(vreg), 42) : ''}${cv ? mk(cv, '#f59e0b', 'C&V ' + mil(cv), 62) : ''}</div>
+    <div class="md-ajuda">Faixa azul: 80% do mercado (${brl0(f[0])} a ${brl0(f[1])}) · pontos: dados mais parecidos levados à área do avaliando${variantes.length ? ` · traços cinza: ${variantes.length} variante(s) do refinamento` : ''}</div>`;
+  const maxE = Math.max(...m.efeitos.map(e => Math.abs(e.efeito_pct)), 1), maxI = Math.max(...m.importancia.map(e => e.peso_pct), 1);
+  const efeitos = m.efeitos.map(e => `<div class="md-barra"><span>${esc(e.variavel)} = ${esc(num(e.avaliando))}</span><div class="tr"><div style="${e.efeito_pct >= 0 ? 'left:50%' : 'right:50%'};width:${Math.abs(e.efeito_pct) / maxE * 50}%;background:${e.efeito_pct >= 0 ? '#22c55e' : '#ef4444'}"></div></div><b>${pct(e.efeito_pct)}</b></div>`).join('');
+  const imp = m.importancia.map(e => `<div class="md-barra"><span>${esc(e.variavel)}</span><div class="tr"><div style="left:0;width:${e.peso_pct / maxI * 100}%;background:#3b82f6"></div></div><b>${e.peso_pct.toFixed(1).replace('.', ',')}%</b></div>`).join('');
+  const erros = [m.regressao.erro_fora != null ? `Regressão (nº ${esc(m.regressao.numero)}): ${(m.regressao.erro_fora * 100).toFixed(1).replace('.', ',')}%` : '',
+                 m.regressao.erro_xgb != null ? `XGBoost nos mesmos dados: ${(m.regressao.erro_xgb * 100).toFixed(1).replace('.', ',')}%` : '',
+                 `XGBoost em todos os ${esc(m.dados)} dados: ${(m.erro_fora * 100).toFixed(1).replace('.', ',')}%`].filter(Boolean).join(' · ');
+  const chaves = m.comparaveis.length ? Object.keys(m.comparaveis[0].caracteristicas) : [];
+  const tabela = `<div class="md-tab"><table><tr><th>Dado</th><th>Local</th><th>R$/m²</th><th>Na área do aval.</th>${chaves.map(k => `<th>${esc(k)}</th>`).join('')}</tr>
+    ${m.comparaveis.map(c => `<tr><td>${esc(c.dado)}</td><td>${esc(c.local)}</td><td>${brl2(c.unitario)}</td><td>${brl0(c.total)}</td>${chaves.map(k => `<td>${esc(num(c.caracteristicas[k]))}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  const quando = m.em ? `${m.em.slice(8, 10)}/${m.em.slice(5, 7)} ${m.em.slice(11, 16)}` : '';
+  return `<details class="md-bloco"${MOD.merc ? ' open' : ''} id="md-merc"><summary>Diagnóstico de mercado (XGBoost) · ${esc(quando)}</summary>
+    <div class="pv-sub">${esc(m.dados)} dados · análise complementar: o valor do laudo vem da regressão.</div>
+    ${m.ampliacao.length ? `<div class="pv-aviso"><b>Variável importante fora dos modelos: ampliar a pesquisa de mercado.</b><br>${m.ampliacao.map(esc).join('<br>')}</div>` : ''}
+    <div class="md-cards">${card('REGRESSÃO' + (g ? ' (GRAVADO)' : ''), brl0(vreg), (nreg ? 'Modelo nº ' + esc(nreg) : 'nenhum gravado') + (vreg ? ' · ' + pct((vreg / m.valor - 1) * 100) + ' do mercado' : ''), '#dc2626')}
+      ${card('MERCADO · XGBOOST', brl0(m.valor), brl2(m.unitario) + '/m²', '#3b82f6')}
+      ${card('FAIXA DE 80%', mil(f[0]) + ' a ' + mil(f[1]), 'erros fora da amostra', '#a1a1aa')}
+      ${card('COMPRA E VENDA', brl0(cv), cv ? (cv >= f[0] && cv <= f[1] ? 'dentro da faixa' : 'fora da faixa') : 'não está na planilha', cv && (cv < f[0] || cv > f[1]) ? '#f59e0b' : '#22c55e')}</div>
+    ${regua}
+    ${m.leitura.map(l => `<div class="pv-sub">• ${esc(l)}</div>`).join('')}
+    <div class="pv-tit" style="margin-top:14px">O que puxa o valor do avaliando</div><div class="md-ajuda">A partir da média do mercado (${brl2(m.base)}/m²).</div>${efeitos}
+    <div class="pv-tit" style="margin-top:14px">Importância das variáveis na amostra</div>${imp}
+    <div class="pv-tit" style="margin-top:14px">Erro médio fora da amostra</div><div class="pv-sub">${erros}</div>
+    <div class="pv-tit" style="margin-top:14px">Dados mais parecidos com o avaliando</div>${tabela}
+    ${botao}</details>`;
+}
+function blocoRefinar(s, livre){
+  if (!s.gravado) return '';
+  const cv = (MOD.o && MOD.o.compra_venda) || (s.mercado && s.mercado.compra_venda), variantes = (s.modelos || []).filter(r => r.refino != null && !r.ideal).length;
+  return `<details class="md-bloco"><summary>Refinar rumo ao compra e venda${variantes ? ` · ${variantes} variante(s)` : ''}</summary>
+    <div class="pv-sub">Compra e venda: ${cv ? brl0(cv) : 'não está na planilha'}. A partir do modelo gravado, o agente testa outras transformações e trocas de uma variável (área e localização ficam sempre). Dados saem só por resíduo, e a variante usa pelo menos 90% dos dados do ideal. Só aparecem variantes que passam em tudo o que o ideal passa e chegam mais perto do compra e venda. Nada é gravado sozinho: o ideal fica no topo da lista e a escolha é sua.</div>
+    <div class="acoes"><button class="btn" id="md-refinar" ${livre && cv ? '' : 'disabled'}>Refinar</button></div></details>`;
 }
 function blocoBanco(s){
   const p = s.pesquisa, g = s.pesquisa_sugestao || {}, r = MOD.rascP || {};
@@ -800,7 +882,7 @@ function desenharModelo(){
     corpo = `<div class="pv-aviso">${esc(s.erro)}</div>`;
   } else {
     corpo += `<div class="tipo">Modelo de origem: ${esc(s.origem.os)}${s.origem.motivo ? ' (' + esc(s.origem.motivo) + ')' : ''}${s.tipologia ? ' · ' + esc(s.tipologia) : ''}</div>`;
-    corpo += origemBloco + bancoBloco;
+    corpo += origemBloco + bancoBloco + blocoEditar(s);
     if (s.avisos && s.avisos.length) corpo += `<details class="md-bloco"><summary>Avisos do agente (${s.avisos.length})</summary>${s.avisos.map(a => `<div class="pv-sub">• ${esc(a)}</div>`).join('')}</details>`;
     if (s.perguntas && s.perguntas.length) {
       corpo += `<div class="pv-tit" style="margin-top:16px">Falta informar (${s.perguntas.length})</div>
@@ -815,6 +897,7 @@ function desenharModelo(){
         ${(s.descartadas || []).map(d => `<div class="pv-sub">Variável descartada (o avaliando não está representado nos dados): ${esc(d)}</div>`).join('')}
         <div class="md-lista">${s.modelos.map(r => cartaoModelo(r, s)).join('')}</div>`;
     }
+    if (s.etapa === 'feita' || s.etapa === 'gravada') corpo += blocoMercado(s, livre) + blocoRefinar(s, livre);
     if (s.gravado) {
       const g = s.gravado;
       corpo += `<div class="previa"><div class="pv-tit">Modelo gravado na cópia</div>
@@ -868,6 +951,21 @@ function desenharModelo(){
     lerModelo('modelo_pesquisar', {cidade, bairros, area_min: amin, area_max: amax}, 'Pedindo a pesquisa ao Mac…');
   };
   ['md-p-cid', 'md-p-bai', 'md-p-min', 'md-p-max'].forEach(id => { const el = $('#' + id); if (el) el.oninput = () => { MOD.rascP = {cidade: $('#md-p-cid').value, bairros: $('#md-p-bai').value, amin: $('#md-p-min').value, amax: $('#md-p-max').value}; }; });
+  (MOD.edit || []).forEach((c, i) => { const el = $('#e-' + (i + 1)); if (el) el.oninput = el.onchange = () => { MOD.rascE = MOD.rascE || {}; MOD.rascE[c.chave] = el.value; }; });
+  const edt = $('#md-editar');
+  if (edt) edt.onclick = () => {
+    const respostas = {};
+    MOD.edit.forEach((c, i) => { const v = $('#e-' + (i + 1)).value.trim(); if (v !== String(c.valor ?? '').trim() && v !== '') respostas[c.chave] = v; });
+    if (!Object.keys(respostas).length) { alert('Nada foi alterado.'); return; }
+    if (s.gravado && !confirm('Esta OS já tem um modelo gravado. Se a mudança alterar a cópia, será preciso buscar e gravar de novo (a versão atual fica guardada).\n\nSalvar?')) return;
+    lerModelo('modelo_responder', {respostas, _editar: true}, 'Salvando no Mac…');
+  };
+  const merc = $('#md-merc'); if (merc) merc.ontoggle = () => { MOD.merc = merc.open; };
+  const ref = $('#md-refinar');
+  if (ref) ref.onclick = () => {
+    if (!confirm(`Refinar rumo ao compra e venda (${brl0((MOD.o && MOD.o.compra_venda) || (s.mercado && s.mercado.compra_venda))})?\n\nÁrea e localização ficam; a variante usa pelo menos 90% dos dados do ideal e só aparece se passa em tudo o que o ideal passa. Nada é gravado sozinho. A ficha registra o uso do refinamento.`)) return;
+    lerModelo('modelo_refinar', {confirmar: true}, 'Pedindo ao Mac…');
+  };
   const sal = $('#md-salvar');
   if (sal) sal.onclick = () => {
     const respostas = {};
