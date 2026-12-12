@@ -2303,6 +2303,13 @@ body.light-mode #auth-faixa{background:rgba(255,255,255,.94);color:#1c1c1e;borde
       <div style="font-size:10px;color:var(--text-muted);margin-top:6px">Nova ordem: a OS não espera mais a etapa 1 do SIMIL. Vistoria e formulário finalizado → variáveis e modelo → relatórios do SisDEA → sua decisão de valor → SIMIL numa passada só (etapas 1, 2 e 3). O laudo nunca é concluído nem enviado por aqui.</div>
     </div>
 
+    <div class="ds" id="d-cont-box"><h3>Contingência SIMIL</h3>
+      <button id="d-cont-btn" class="btn btn-p" onclick="if(COS)gerarFichaContingencia(COS)" style="width:100%;padding:10px">🗂️ Ficha contingência</button>
+      <button class="btn" onclick="editarSignatariosContingencia()" style="width:100%;padding:8px;margin-top:8px;font-size:12px">✍️ Dados dos signatários</button>
+      <div id="d-cont-status" class="status-chip" style="display:none;margin-top:8px"></div>
+      <div style="font-size:10px;color:var(--text-muted);margin-top:6px">Temporário: monta a ficha contingencial da Caixa (Unidade Isolada, Unidade em Prédio ou LAI para B437/B438) com a vistoria, a decisão de valor, o motor e as fotos desta OS. Uma cópia fica em 04 - Produtos.</div>
+    </div>
+
     <div class="ds"><h3>Complementos SIOPI</h3>
       <button id="d-siopi-btn" class="btn" onclick="enriquecerComSIOPI()" style="width:100%;padding:10px;background:linear-gradient(135deg,rgba(var(--accent-rgb),0.15),rgba(83,112,130,0.15));border:1px solid rgba(var(--accent-rgb),0.3);color:var(--text-primary);display:flex;align-items:center;justify-content:center;gap:8px;font-weight:500">
         🔍 Buscar complementos no SIOPI
@@ -7292,6 +7299,131 @@ async function carregarStatusSimil(r,aviso){
     console.error('[simil status]',e);
     _setSimilStatus('Não foi possível ler o status: '+(e.message||e),'erro');
   }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CONTINGÊNCIA SIMIL — ficha contingencial em paralelo ao SIMIL (temporário)
+//  Lê a pasta da OS no Drive (vistoria, decisão, motor, relatório, fotos), monta o projeto
+//  com contingencia/importador_core.js, grava uma cópia em "04 - Produtos" e abre a ficha certa.
+//  Para desligar quando a Caixa normalizar o SIMIL: CONTINGENCIA_ATIVA=false.
+// ═══════════════════════════════════════════════════════════
+const CONTINGENCIA_ATIVA=true;
+const CONT_SIG_KEY='danthi-contingencia-signatarios';
+function _contSig(){try{return JSON.parse(localStorage.getItem(CONT_SIG_KEY)||'{}')||{}}catch(e){return {}}}
+function editarSignatariosContingencia(){
+  const sig=_contSig();
+  const campos=[['rt','Responsável técnico'],['formacao','Formação'],['crea','CREA/CAU'],['cpfMat','CPF/Matrícula do RT'],['empresa','Empresa'],['cnpj','CNPJ'],['repLegal','Representante legal'],['cpfRep','CPF do representante legal']];
+  for(const [k,l] of campos){const v=prompt(l+' (fica salvo neste aparelho):',sig[k]||'');if(v===null)return;sig[k]=v.trim();}
+  try{localStorage.setItem(CONT_SIG_KEY,JSON.stringify(sig))}catch(e){}
+  showToast('Signatários salvos.');
+}
+function _setContStatus(txt,tipo){
+  const el=document.getElementById('d-cont-status');if(!el)return;
+  el.style.display=txt?'block':'none';el.textContent=txt||'';el.style.whiteSpace='pre-wrap';
+  el.style.color=tipo==='erro'?'#f87171':(tipo==='ok'?'#4ade80':'var(--text-secondary)');
+}
+async function _contListar(pastaId){
+  const out=[];let pageToken=null;
+  do{
+    const res=await gapi.client.drive.files.list({q:`'${pastaId}' in parents and trashed=false`,fields:'nextPageToken,files(id,name,mimeType,modifiedTime)',orderBy:'modifiedTime desc',pageSize:1000,pageToken:pageToken||undefined,supportsAllDrives:true,includeItemsFromAllDrives:true});
+    out.push(...(res.result.files||[]));pageToken=res.result.nextPageToken;
+  }while(pageToken);
+  return out;
+}
+async function _contBaixar(id){
+  const r=await fetch('https://www.googleapis.com/drive/v3/files/'+id+'?alt=media&supportsAllDrives=true',{headers:{Authorization:'Bearer '+TOKEN}});
+  if(!r.ok)throw new Error('Drive: '+r.status+' ao baixar arquivo');
+  return r;
+}
+async function _contTexto(f){
+  const buf=await (await _contBaixar(f.id)).arrayBuffer();
+  if(/\.rtf$/i.test(f.name))return new TextDecoder('latin1').decode(buf);
+  const u=new TextDecoder('utf-8').decode(buf);
+  return u.includes('�')?new TextDecoder('windows-1252').decode(buf):u;
+}
+function _contReduzir(blob,max=1600,q=.85){
+  return new Promise((ok,erro)=>{const url=URL.createObjectURL(blob);const img=new Image();
+    img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',q))};
+    img.onerror=()=>{URL.revokeObjectURL(url);erro(new Error('foto ilegível'))};img.src=url});
+}
+async function _contGravarJson(nome,obj,pastaId){
+  const ini=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true',{method:'POST',headers:{Authorization:'Bearer '+TOKEN,'Content-Type':'application/json; charset=UTF-8'},body:JSON.stringify({name:nome,mimeType:'application/json',parents:[pastaId]})});
+  if(!ini.ok)throw new Error('Falha ao iniciar gravação no Drive: '+await ini.text());
+  const url=ini.headers.get('Location');if(!url)throw new Error('Drive não devolveu a URL de gravação');
+  const up=await fetch(url,{method:'PUT',body:new Blob([JSON.stringify(obj)],{type:'application/json'})});
+  if(!up.ok)throw new Error('Falha ao gravar no Drive: '+await up.text());
+  return up.json();
+}
+async function gerarFichaContingencia(r){
+  if(!CONTINGENCIA_ATIVA)return;
+  if(!AUTH){showToast('Entre com Google primeiro.');return;}
+  if(typeof ImportadorSIMIL==='undefined'){showToast('Importador da contingência não carregou. Recarregue a página.');return;}
+  // abre a janela já no clique (senão o navegador bloqueia o pop-up)
+  const win=window.open('','_blank');
+  if(win){win.document.write('<p style="font-family:Arial;padding:24px">Montando a ficha contingencial da OS '+String(r.osp||r.os||'').replace(/</g,'')+'…</p>');}
+  const btn=document.getElementById('d-cont-btn');if(btn)btn.disabled=true;
+  try{
+    _setContStatus('Localizando a pasta da OS...');
+    const pastaId=await acharPastaRaizOS(r);
+    if(!pastaId)throw new Error('Pasta da OS não encontrada no Drive.');
+    const raiz=await _contListar(pastaId);
+    const sub=re=>raiz.find(f=>f.mimeType==='application/vnd.google-apps.folder'&&re.test(f.name));
+    const p01=sub(/^01\s*-\s*Convoca/i),p03=sub(/^03\s*-\s*Rel/i),p04=sub(/^04\s*-\s*Produtos/i);
+    const [l01,l04]=await Promise.all([p01?_contListar(p01.id):[],p04?_contListar(p04.id):[]]);
+    const quero=[];
+    const primeiro=(lista,re)=>lista.find(f=>re.test(f.name)&&f.mimeType!=='application/vnd.google-apps.folder');
+    [[raiz,/^simil_vistoria\.json$/,'simil_vistoria.json'],[raiz,/^simil_decisao\.json$/,'simil_decisao.json'],[raiz,/^simil_status\.json$/,'simil_status.json'],[raiz,/^simil_auto\.json$/,'simil_auto.json'],[raiz,/^siopi_dados\.json$/,'siopi_dados.json'],[raiz,/^simil_conferencia\.md$/,'simil_conferencia.md'],
+     [l01,/\.txt$/i,'01 - Convocação/convocacao.txt'],[l04,/^contingencia_agentes\.json$/,'04 - Produtos/contingencia_agentes.json']]
+      .forEach(([lista,re,rel])=>{const f=primeiro(lista,re);if(f)quero.push([rel,f]);});
+    raiz.filter(f=>/^simil_pedido.*\.json$/.test(f.name)).forEach(f=>quero.push([f.name,f]));
+    // Resumo e Relatório do SisDEA (como em simil/etapa3.achar_produtos: a cópia "(1)" fica por último)
+    const ordem04=re=>l04.filter(f=>re.test(f.name)).sort((a,b)=>(/\(\d+\)\.\w+$/.test(a.name)-/\(\d+\)\.\w+$/.test(b.name))||String(b.modifiedTime||'').localeCompare(String(a.modifiedTime||'')));
+    const fRes=ordem04(/esumo.*\.rtf$/i)[0];if(fRes)quero.push(['04 - Produtos/'+fRes.name,fRes]);
+    const rels=ordem04(/^Relat.*\.rtf$/i);const fRel=rels.find(f=>/S\d{3,}-/.test(f.name))||rels[0];if(fRel)quero.push(['04 - Produtos/'+fRel.name,fRel]);
+    if(!quero.some(([rel])=>rel==='simil_vistoria.json'))throw new Error('Esta OS ainda não tem simil_vistoria.json. Salve o formulário de vistoria primeiro.');
+    _setContStatus('Lendo '+quero.length+' arquivos da OS (o relatório estatístico pode levar alguns segundos)...');
+    const arqs={};
+    l01.forEach(f=>{arqs['01 - Convocação/'+f.name]=null;});l04.forEach(f=>{arqs['04 - Produtos/'+f.name]=null;});
+    await Promise.all(quero.map(async([rel,f])=>{arqs[rel]=await _contTexto(f);}));
+    const res=ImportadorSIMIL.montarProjeto(arqs,{signatarios:_contSig(),atividade:r.atv,tipoVistoriaOS:r.tv});
+    const V=JSON.parse(arqs['simil_vistoria.json']);
+    const fotosV=(V.fotos||[]).slice().sort((a,b)=>(a.ordem||0)-(b.ordem||0));
+    const l03=p03?await _contListar(p03.id):[];
+    const photos=[];let i=0;
+    for(const fo of fotosV){
+      i++;_setContStatus('Preparando foto '+i+' de '+fotosV.length+'...');
+      const arq=(fo.id&&{id:fo.id})||l03.find(f=>f.name===fo.nome);
+      if(!arq){res.pendencias.push('Foto '+fo.nome+' não encontrada no Drive.');continue;}
+      try{photos.push({data:await _contReduzir(await (await _contBaixar(arq.id)).blob()),caption:[fo.legenda,fo.descricao].filter(Boolean).join(' ')||fo.nome});}
+      catch(e){res.pendencias.push('Foto '+fo.nome+': '+e.message);}
+    }
+    const projeto=res.ficha==='lai'
+      ?{tipo:'LaudoAnaliseCI',versao:14,state:res.state,photos}
+      :{format:'Laudo_SIMIL_Portatil',version:5,savedAt:new Date().toISOString(),state:res.state,photos};
+    if(p04){
+      _setContStatus('Gravando cópia do projeto em 04 - Produtos...');
+      try{await _contGravarJson('contingencia_'+res.ficha+'.json',projeto,p04.id);}
+      catch(e){res.pendencias.push('Não consegui gravar a cópia no Drive: '+e.message);}
+    }
+    const destino='contingencia/'+res.arquivoFicha;
+    if(win&&!win.closed){
+      const ouvir=ev=>{
+        if(ev.source!==win||ev.origin!==location.origin)return;
+        if(ev.data&&ev.data.tipo==='danthi-contingencia-pronta')win.postMessage({tipo:'danthi-contingencia-projeto',projeto},location.origin);
+        if(ev.data&&ev.data.tipo==='danthi-contingencia-carregada')window.removeEventListener('message',ouvir);
+      };
+      window.addEventListener('message',ouvir);
+      win.location.href=destino;
+    }else{
+      res.pendencias.unshift('O navegador bloqueou a nova aba. Abra '+destino+' e use "Importar Laudo" com contingencia_'+res.ficha+'.json da pasta 04.');
+    }
+    const g=res.resumo.graus||{};
+    _setContStatus('✅ '+res.fichaNome+' aberta. Valor '+(Number.isFinite(res.resumo.valor)?res.resumo.valor.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'—')+' · Fundamentação '+(g.fundamentacao||'—')+' · Precisão '+(g.precisao||'—')+' · Fotos '+photos.length+'/'+fotosV.length+'\n\nConferir na ficha:\n• '+res.pendencias.join('\n• '),'ok');
+  }catch(e){
+    console.error('[contingencia]',e);
+    if(win&&!win.closed)win.close();
+    _setContStatus('❌ '+(e.message||e),'erro');showToast('Ficha contingencial: '+(e.message||e));
+  }finally{if(btn)btn.disabled=false;}
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -13179,6 +13311,7 @@ body.light-mode .vg-hcard{background:linear-gradient(90deg,color-mix(in srgb,var
 .vg-pdf canvas{background:#fff;border-radius:6px;box-shadow:0 2px 12px rgba(0,0,0,.35);max-width:100%;height:auto !important}
 </style>
 <!-- VISUAL-GRAFITE:FIM -->
+<script src="contingencia/importador_core.js" charset="utf-8"></script>
 </body>
 </html>
 
