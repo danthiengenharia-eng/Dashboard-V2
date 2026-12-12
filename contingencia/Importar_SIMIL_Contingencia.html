@@ -536,7 +536,8 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     const pacote = lerJson(arqs, /(^|\/)contingencia_agentes\.json$/) || {};
     const pay1 = lerJson(arqs, /(^|\/)payload_etapa1_[^/]*\.json$/) || pacote.payload_etapa1 || null;
     const regiao = lerJson(arqs, /(^|\/)regiao_sugerida\.json$/) || pacote.regiao_sugerida || null;
-    return { pay1, regiao };
+    const coord = Array.isArray(pacote.coordenadas) && pacote.coordenadas.length === 2 ? pacote.coordenadas.map(Number) : null;
+    return { pay1, regiao, coord };
   }
 
   function montarProjeto(arqs, cfg) {
@@ -548,7 +549,7 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     const conf = lerConferencia(arqs[acharArquivo(arqs, /(^|\/)simil_conferencia\.md$/)] || '');
     const convTxt = arqs[acharArquivo(arqs, /^01[^/]*\/[^/]+\.txt$/i)] || '';
     const conv = lerConvocacao(convTxt);
-    const { pay1, regiao } = lerAgentes(arqs);
+    const { pay1, regiao, coord } = lerAgentes(arqs);
     const p1 = id => campo1(pay1, id);
     const d = V.dados;
 
@@ -636,12 +637,15 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     };
     if (!semReq) pend.push('A vistoria marcou requisito não atendido: selecione os requisitos e a justificativa na ficha.');
     if (!comuns.cadMunicipal) pend.push('Cadastro municipal não encontrado.');
-    const gps = coordenadas(cfg.gps);
+    // regra dos agentes (PLANO_NOVA_ORDEM): adjudicado -> o ponto vem do endereço, o GPS das fotos não vale.
+    // Se o agente de modelos já tem o ponto confirmado (ficha.json do modelo), usa esse.
+    const gps = coord ? { lat: coord[0], lon: coord[1], fotos: 0, espalhamento_m: 0, doModelo: true } : adj ? null : coordenadas(cfg.gps);
     if (gps && gps.espalhamento_m <= ESPALHAMENTO_MAX_M) {
       const [ag, am, as] = gms(gps.lat), [og, om, os] = gms(gps.lon);
       Object.assign(comuns, { lat: String(gps.lat), lon: String(gps.lon), latHem: gps.lat < 0 ? 'Sul' : 'Norte', latGraus: String(ag), latMin: String(am), latSeg: String(as), lonGraus: String(og), lonMin: String(om), lonSeg: String(os), datum: 'WGS84' });
-      pend.push(`Coordenadas: mediana do GPS de ${gps.fotos} fotos (90% delas a até ${gps.espalhamento_m} m do ponto). Datum WGS84, o do GPS das fotos.`);
+      pend.push(gps.doModelo ? 'Coordenadas: as da ficha do agente de modelos.' : `Coordenadas: mediana do GPS de ${gps.fotos} fotos (90% delas a até ${gps.espalhamento_m} m do ponto). Datum WGS84, o do GPS das fotos.`);
     } else if (gps) pend.push(`Coordenadas: as fotos se espalham ${gps.espalhamento_m} m (limite ${ESPALHAMENTO_MAX_M} m), ponto não confiável. Mediana ${gps.lat}; ${gps.lon}. Confira e preencha na ficha.`);
+    else if (adj) pend.push('Coordenadas: imóvel adjudicado, o ponto vem do ENDEREÇO (o GPS das fotos não vale). Preencha na ficha.');
     else pend.push('Coordenadas: as fotos não têm GPS. Preencha na ficha (ex.: pelo carimbo da selfie).');
     pend.push('Manifestação sobre a aceitação em garantia: em branco, é sua na revisão.');
 

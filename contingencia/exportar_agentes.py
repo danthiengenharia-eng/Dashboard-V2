@@ -37,6 +37,16 @@ def exportar(pasta_os: str, saida: str) -> str:
         if arq:
             with open(arq, encoding="utf-8") as f:
                 pacote[chave] = json.load(f)
+    # ponto confirmado pelo agente de modelos (no adjudicado, o do endereço): modelos/saida/modelos/S<nº>/ficha.json
+    fm = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(saida))), "modelos", "saida", "modelos", nr, "ficha.json")
+    if os.path.isfile(fm):
+        try:
+            with open(fm, encoding="utf-8") as f:
+                c = json.load(f).get("coordenadas")
+            if isinstance(c, list) and len(c) == 2:
+                pacote["coordenadas"] = c
+        except (OSError, ValueError):
+            pass
     if len(pacote) == 2:
         return f"{nome}: os agentes ainda não geraram payload da etapa 1 nem região em {orig}"
     prod = (glob.glob(os.path.join(pasta_os, "04*")) or [None])[0]
@@ -45,7 +55,7 @@ def exportar(pasta_os: str, saida: str) -> str:
     destino = os.path.join(prod, NOME)
     with open(destino, "w", encoding="utf-8") as f:
         json.dump(pacote, f, ensure_ascii=False, indent=1)
-    tem = [k for k in ("payload_etapa1", "regiao_sugerida") if k in pacote]
+    tem = [k for k in ("payload_etapa1", "regiao_sugerida", "coordenadas") if k in pacote]
     return f"{nome}: gravado {NOME} ({', '.join(tem)})"
 
 
