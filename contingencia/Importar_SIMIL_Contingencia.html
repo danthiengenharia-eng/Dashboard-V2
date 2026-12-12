@@ -163,8 +163,6 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
   const MARGEM_FIXA = 1, LIMITE_SEM_DESCONTO = 1, CAPTACAO_FIXA = -5;
   const TXT_H = 'Imóvel caracterizado de acordo com laudos anteriores, imagens de satélite e internet e documentação apresentada. ' +
     'Contrato Administração: {contrato}';
-  const NAO_ATESTADO = [['fachadaPrincipal', 'Fachada Principal'], ['fachadaDemais', 'Demais Fachadas'], ['teto', 'Teto'],
-    ['pisoSecas', 'Pisos'], ['pisosMolhadas', 'Pisos'], ['paredesMolhadas', 'Paredes']];
   const PRODUTOS_ADJUDICADOS = ['0174', '0015'];
   const fmt = (t, o) => t.replace(/\{(\w+)\}/g, (m, k) => o[k]);
 
@@ -419,10 +417,7 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     const blocos = [];
     const comprovante = acharArquivo(arqs, /^04[^/]*\/[^/]*omprovante[^/]*\.pdf$/i);
     // TXT_A (Relação Geral) vai para o campo Documentos da ficha, como o Daniel preencheu à mão
-    if (adj) {
-      const nat = [...new Set(NAO_ATESTADO.filter(([k]) => nrm(dados[k] || '').startsWith('outros')).map(([, r]) => r))];
-      if (nat.length) blocos.push(nat.map(r => r + ' : Não atestado').join(' '));
-    }
+    // campos "Outros" -> "<campo> : Não atestado": entra depois, em naoAtestados(), com os rótulos da ficha
     if (res.dados_projecao.length) blocos.push('Dados para a projeção de valores:\n\n' + res.dados_projecao.map(([l, v]) => `${l} = ${v}`).join('\n'));
     if (adj) {
       const sio = lerJson(arqs, /^siopi_dados\.json$/) || {};
@@ -583,7 +578,7 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     const bairro = titulo(conf['Bairro']);
     const numero = p1('numeroImovel') || conf._numero;
     const endBase = conf._logradouro ? expandirLogradouro(titulo(conf._logradouro)) + (numero ? ', ' + numero : '') : expandirLogradouro(titulo(conf['Endereço']));
-    const compl = titulo([conf._complemento, conf._bloco].filter(Boolean).join(' '));
+    const compl = complementoFmt(conf._complemento, conf._bloco);
     const endereco = [endBase, compl].filter(Boolean).join(', ');
     const mat = s(conf['Matrícula RGI']);
     const matNum = p1('numeroUnidade_matricula') || (mat.match(/^(\d+)/) || [])[1] || '';
@@ -670,9 +665,12 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
         ter_unidade_cercamento: s(d.terrenoCercamento), ter_unidade_frente: s(d.terrenoCercFrente), ter_unidade_laterais: s(d.terrenoCercLateral), ter_unidade_vocacao: s(d.terrenoVocacao),
         posicaoTerreno: s(d.terrenoPosicao), cota: s(d.terrenoCota),
         cercamento: s(d.terrenoCercamento), cercaFrente: s(d.terrenoCercFrente), cercaLF: s(d.terrenoCercLateral),
-        conservacaoEmp: s(d.empConservacao), controle: s(d.empControleAcesso), infraEmp: (V.infra_empreendimento || []).join(', ')
+        conservacaoEmp: s(d.empConservacao), controle: s(d.empControleAcesso), infraEmp: (V.infra_empreendimento || []).join(', '),
+        nPredios: s(d.empNrPredios), totalUnidades: s(d.empTotalUnidades), padraoEmp: s(d.empPadrao),
+        areaTerreno: String(numBR(d.empArea) || ''), testada: String(numBR(d.empTestada) || '')
       });
-      pend.push('Terreno do empreendimento (área total, testada, infraestrutura, padrão, conservação, controle de acesso, total de unidades) e lados do terreno: preencher na ficha.');
+      if (/condom/i.test(s(d.insercao)) || s(d.empConservacao)) pend.push('Casa em condomínio: confira no formulário os dados do empreendimento (nº de prédios, total de unidades, padrão, área e testada do terreno).');
+      pend.push('Lados do terreno: preencher na ficha.');
     } else if (ficha === 'predio') {
       const priv = numBr(p1('privUnidadeAverb')), comA = numBr(p1('comunsAverbada'));
       st = Object.assign({}, comuns, {
@@ -686,16 +684,20 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
         unidadesPredio: s(d.predioUnidades), conservacaoPredio: s(d.predioConservacao), idade: faixaIdade(d.idadeAparente).replace(/≤/g, '<='),
         fachada: s(d.fachadaPrincipal), demaisFachadas: s(d.fachadaDemais), esquadrias: s(d.esquadriasPrincipal), demaisEsquadrias: s(d.esquadriasDemais),
         padraoPredio: s(d.predioPadrao), cercamento: s(d.empCercamento), controle: s(d.empControleAcesso),
-        cercaFrente: s(d.empCercaFrente), cercaLF: s(d.empCercaLateraisFundos),
-        conservacaoEmp: s(d.empConservacao),
+        cercaFrente: s(d.empCercFrente), cercaLF: s(d.empCercLateral),
+        conservacaoEmp: s(d.empConservacao), posicaoTerreno: s(d.empPosicao), cota: s(d.empCota),
+        condominio: s(d.condominioValor), nPredios: s(d.empNrPredios), totalUnidades: s(d.empTotalUnidades), padraoEmp: s(d.empPadrao),
+        areaTerreno: String(numBR(d.empArea) || ''), testada: String(numBR(d.empTestada) || ''),
         ocupacaoTerreo: (V.ocupacao_terreo || []).join(', '), ocupTerreno: (V.ocupacao_terreno || []).join(', '), infraEmp: (V.infra_empreendimento || []).join(', '),
         // regra do Daniel (12/12/2026): o que não é atestado (pisos/paredes "Outros") vale também para a circulação e a cobertura
-        pisoCirculacao: /^outros/i.test(s(d.pisoSecas)) ? s(d.pisoSecas) : s(d.pisoCirculacao), paredesCirculacao: /^outros/i.test(s(d.paredesMolhadas)) ? s(d.paredesMolhadas) : s(d.paredesCirculacao),
-        caracCobertura: /^outros/i.test(s(d.pisoSecas)) ? 'Outros' : s(d.caracCobertura)
+        pisoCirculacao: s(d.circulacaoPiso) || (/^outros/i.test(s(d.pisoSecas)) ? s(d.pisoSecas) : ''),
+        paredesCirculacao: s(d.circulacaoParede) || (/^outros/i.test(s(d.paredesMolhadas)) ? s(d.paredesMolhadas) : ''),
+        caracCobertura: s(d.caracterizacaoCobertura) || (/^outros/i.test(s(d.pisoSecas)) ? 'Outros' : '')
       });
-      if (!st.cercaFrente || !st.cercaLF) pend.push('Cercamento da frente e das laterais/fundos: o formulário de vistoria ainda não tem esses campos. Preencher na ficha.');
+      const faltaEmp = [['nº de prédios', st.nPredios], ['total de unidades', st.totalUnidades], ['padrão do empreendimento', st.padraoEmp], ['área do terreno', st.areaTerreno], ['testada', st.testada], ['cercamento frente', st.cercaFrente], ['cercamento laterais/fundos', st.cercaLF]].filter(([, v]) => !v).map(([r]) => r);
+      if (faltaEmp.length) pend.push('Empreendimento/terreno sem resposta no formulário de vistoria: ' + faltaEmp.join(', ') + '. Preencher no formulário (ou na ficha).');
       if (priv == null) pend.push('Área privativa averbada: sem o payload da etapa 1, ficou em branco.');
-      pend.push('Prédio/empreendimento: taxa de condomínio, ocupação do térreo, circulação, cobertura do prédio, nº de prédios, total de unidades e terreno do empreendimento são manuais.');
+      if (!st.condominio) pend.push('Taxa de condomínio: sem valor no formulário de vistoria.');
       if (!st.fracao) pend.push('Fração ideal não encontrada nos documentos.');
     } else {
       st = montarLai(V, d, comuns, R, atividade, pend, conf, semReq);
@@ -709,6 +711,10 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
       st.equipamentos = EQUIP_FORM.filter(x => st._equipamentos.includes(x)).join(', ');
     }
 
+    if (ficha !== 'lai') {
+      const nat = naoAtestados(ficha, st);
+      if (nat.length) st.informacoes = [nat.join('\n'), st.informacoes].filter(Boolean).join('\n\n');
+    }
     const fotos = (V.fotos || []).slice().sort((a, b) => (a.ordem || 0) - (b.ordem || 0)).map(f => ({ nome: f.nome, legenda: [f.legenda, f.descricao].filter(Boolean).join(' ') }));
     if (!fotos.length) pend.push('A vistoria não tem fotos selecionadas.');
 
@@ -721,6 +727,36 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
         pontos: e3.info.pontos || null, agentes: { etapa1: !!pay1, regiao: !!regiao }
       }
     };
+  }
+
+  // regra do Daniel (12/12/2026): bloco sempre na frente e apartamento como "Apto". Ex.: "Bl 04 Apto 401"
+  function complementoFmt(compl, bloco) {
+    let bl = '', ap = '';
+    const blSo = s(bloco).match(/^(?:N[º°o]\.?\s*)?([A-Z0-9]{1,4})$/i);  // bloco só com o número/letra (ex.: "8")
+    if (blSo) bl = blSo[1];
+    let t = [s(compl), blSo ? '' : s(bloco)].filter(Boolean).join(' ');
+    if (!t && !bl) return '';
+    t = t.replace(/\b(?:BLOCO|BLOC|BLC|BL)\b\.?\s*(?:N[º°o]\.?\s*)?([A-Z0-9]+)\b/i, (m, x) => { if (!bl) bl = x; return ' '; });
+    t = t.replace(/\b(?:APARTAMENTO|APTO|APT|AP)\b\.?\s*(?:N[º°o]\.?\s*)?(\d+[A-Z]?)\b/i, (m, x) => { ap = x; return ' '; });
+    const resto = titulo(t.replace(/[,;-]+/g, ' ').replace(/\s+/g, ' ').trim());
+    if (/^\d+$/.test(bl)) bl = bl.replace(/^0+(?=\d)/, '').padStart(2, '0'); else bl = bl.toUpperCase();
+    if (/^\d/.test(ap)) ap = ap.replace(/^0+(?=\d)/, '');
+    return [bl && 'Bl ' + bl, ap && 'Apto ' + ap, resto].filter(Boolean).join(' ');
+  }
+
+  // regra do Daniel (12/12/2026): todo campo da ficha preenchido com "Outros" vai para as informações complementares como "<campo> : Não atestado"
+  const ROTULOS = {"predio":{"modeloNo":"OS nº","versao":"Versão","sigilo":"Grau de sigilo","unidadeDemandante":"Unidade demandante","contrato":"Número do contrato","categoria":"Categoria","Apartamento":"Sala comercial","uf":"UF","municipio":"Município do imóvel","distrito":"Distrito / Localidade / Cidade","bairro":"Bairro","endereco":"Endereço do imóvel","cadMunicipal":"Cadastro Municipal","cep":"CEP","lat":"Latitude","lon":"Longitude","datum":"Datum","finalidade":"Finalidade","objetivo":"Objetivo","interessado":"Interessado","pressupostos":"Pressupostos, ressalvas e fatores limitantes","infraUrbana":"Infraestrutura urbana","servicos":"Serviços públicos e comunitários","padraoRegiao":"Padrão das edificações na região","usosLogradouro":"Usos predominantes no logradouro","viaAcesso":"Via de acesso ao endereço","contextoUrbano":"Região no contexto urbano","influVal":"Influências valorizantes","influDes":"Influências desvalorizantes","vistoria":"Vistoria","dataVistoria":"Data da vistoria","uso":"Uso da unidade","ocupacao":"Ocupação","posicaoFisica":"Posição física","andar":"Andar","qtdAndar":"Qtd. unidades no andar","orientacao":"Orientação solar","vista":"Vista","pavUnidade":"Nº pavimentos da unidade","cobertura":"Unidade cobertura?","condominio":"Taxa de condomínio","fracao":"Fração ideal","paredes":"Paredes","pisosSecos":"Pisos secos","pisosMolhados":"Pisos molhados","paredesMolhadas":"Paredes molhadas","padraoUnidade":"Padrão de acabamento","conservacaoUnidade":"Estado de conservação","divisao":"Divisão interna","equipamentos":"Equipamentos da unidade / empreendimento","avPriv":"Averbada privativa unidade","avDesc":"Averbada privativa descontínua","avCom":"Averbada comum","navPriv":"Não averbada privativa unidade","navDesc":"Não averbada privativa descontínua","navCom":"Não averbada comum","vcLivre":"Vagas cobertas livres","vcBloq":"Vagas cobertas bloqueadas","vdLivre":"Vagas descobertas livres","vdBloq":"Vagas descobertas bloqueadas","implantacao":"Implantação / Inserção","destinacao":"Destinação","pavPredio":"Nº de pavimentos","subsolos":"Nº de subsolos","elevadores":"Nº de elevadores","unidadesPredio":"Nº de unidades no prédio","ocupacaoTerreo":"Ocupação do térreo","conservacaoPredio":"Estado de conservação do prédio","idade":"Idade estimada","fachada":"Acabamento fachada principal","demaisFachadas":"Acabamento demais fachadas","esquadrias":"Esquadrias fachada principal","demaisEsquadrias":"Esquadrias demais fachadas","pisoCirculacao":"Piso áreas de circulação","paredesCirculacao":"Paredes áreas de circulação","caracCobertura":"Caracterização da cobertura","padraoPredio":"Padrão do prédio","nPredios":"Nº de prédios","totalUnidades":"Total de unidades","ocupTerreno":"Ocupação do terreno","padraoEmp":"Padrão do empreendimento","infraEmp":"Infraestrutura do empreendimento","conservacaoEmp":"Estado de conservação do empreendimento","areaTerreno":"Área do terreno","testada":"Testada","posicaoTerreno":"Posição","cota":"Cota / Greide","cercamento":"Cercamento","cercaFrente":"Cercamento frente","cercaLF":"Cercamento laterais/fundos","controle":"Controle de acesso","vicios":"Vícios de construção graves","danos":"Outros danos graves","estabilidade":"Estabilidade e solidez","habitabilidade":"Condições de habitabilidade","garantia":"Possibilidade de aceitação como garantia","conformidade":"Conformidade com a documentação","reqGerais":"Requisitos gerais não atendidos","reqFgts":"Requisitos FGTS/MCMV não atendidos","justGarantia":"Justificativa da negativa","performance":"Performance percebida","ofertas":"Nível de ofertas","liquidez":"Liquidez","metodo":"Método","fundamentacao":"Grau de fundamentação","precisao":"Grau de precisão","situacao":"Situação considerada","tipoValor":"Tipo de valor determinado","dataRef":"Data de referência","areaRef":"Área de referência","valorUnit":"Valor unitário","valorAvaliacao":"Valor de avaliação","valorExtenso":"Valor por extenso","valorMin":"Valor mínimo admissível","valorMax":"Valor máximo admissível","equacao":"Equação / modelo de regressão","matriculaCadastro":"Matrícula da unidade","documentos":"Documentos referentes ao imóvel e/ou trabalho","informacoes":"Informações complementares","rt":"Responsável técnico","formacao":"Formação","crea":"CREA/CAU","cpfMat":"CPF/Matrícula","empresa":"Empresa","cnpj":"CNPJ","repLegal":"Representante legal","cpfRep":"CPF representante legal","local":"Local","dataEmissao":"Data de emissão","Garantia":"Locação","Ocupado":"Desocupado","Residencial":"Comercial/Institucional","Alvenaria":"Gesso","Cimentado":"Cerâmica Comercial","Abaixo":"Igual ou Acima","latHem":"Latitude - Hemisfério","Sul":"Norte","latGraus":"Latitude - Graus","latMin":"Latitude - Minutos","latSeg":"Latitude - Segundos","lonGraus":"Longitude Oeste - Graus","lonMin":"Longitude Oeste - Minutos","lonSeg":"Longitude Oeste - Segundos","Lojas":"Sala(s)"},"isolada":{"modeloNo":"OS nº","versao":"Versão","sigilo":"Grau de sigilo","unidadeDemandante":"Unidade demandante","contrato":"Número do contrato","categoria":"Categoria","Apartamento":"Sala comercial","uf":"UF","municipio":"Município do imóvel","distrito":"Distrito / Localidade / Cidade","bairro":"Bairro","endereco":"Endereço do imóvel","cadMunicipal":"Cadastro Municipal","cep":"CEP","lat":"Latitude","lon":"Longitude","datum":"Datum","finalidade":"Finalidade","objetivo":"Objetivo","interessado":"Interessado","pressupostos":"Pressupostos, ressalvas e fatores limitantes","infraUrbana":"Infraestrutura urbana","servicos":"Serviços públicos e comunitários","padraoRegiao":"Padrão das edificações na região","usosLogradouro":"Usos predominantes no logradouro","viaAcesso":"Via de acesso ao endereço","contextoUrbano":"Região no contexto urbano","influVal":"Influências valorizantes","influDes":"Influências desvalorizantes","vistoria":"Vistoria","dataVistoria":"Data da vistoria","uso":"Uso da unidade","ocupacao":"Ocupação","posicaoFisica":"Posição física","andar":"Andar","qtdAndar":"Qtd. unidades no andar","orientacao":"Orientação solar","vista":"Vista","pavUnidade":"Nº pavimentos da unidade","cobertura":"Unidade cobertura?","condominio":"Taxa de condomínio","fracao":"Fração ideal","paredes":"Paredes","pisosSecos":"Pisos secos","pisosMolhados":"Pisos molhados","paredesMolhadas":"Paredes molhadas","padraoUnidade":"Padrão de acabamento","conservacaoUnidade":"Estado de conservação","divisao":"Divisão interna","equipamentos":"Equipamentos da unidade / empreendimento","avPriv":"Averbada privativa unidade","avDesc":"Averbada privativa descontínua","avCom":"Averbada comum","navPriv":"Não averbada privativa unidade","navDesc":"Não averbada privativa descontínua","navCom":"Não averbada comum","vcLivre":"Vagas cobertas livres","vcBloq":"Vagas cobertas bloqueadas","vdLivre":"Vagas descobertas livres","vdBloq":"Vagas descobertas bloqueadas","nPredios":"Nº de prédios","totalUnidades":"Total de unidades","ocupTerreno":"Ocupação do térreo","padraoEmp":"Padrão do Empreendimento","infraEmp":"Infraestrutura","conservacaoEmp":"Estado de conservação","areaTerreno":"Área (m²)","testada":"Testada (m)","posicaoTerreno":"Posição","cota":"Cota/Greide","cercamento":"Cercamento","cercaFrente":"Cercamento Frente","cercaLF":"Cercamento Laterais/Fundos","controle":"Controle de Acesso","vicios":"Vícios de construção graves","danos":"Outros danos graves","estabilidade":"Estabilidade e solidez","habitabilidade":"Condições de habitabilidade","garantia":"Possibilidade de aceitação como garantia","conformidade":"Conformidade com a documentação","reqGerais":"Requisitos gerais não atendidos","reqFgts":"Requisitos FGTS/MCMV não atendidos","justGarantia":"Justificativa da negativa","performance":"Performance percebida","ofertas":"Nível de ofertas","liquidez":"Liquidez","metodo":"Método","fundamentacao":"Grau de fundamentação","precisao":"Grau de precisão","situacao":"Situação considerada","tipoValor":"Tipo de valor determinado","dataRef":"Data de referência","areaRef":"Área de referência","valorUnit":"Valor unitário","valorAvaliacao":"Valor de avaliação","valorExtenso":"Valor por extenso","valorMin":"Valor mínimo admissível","valorMax":"Valor máximo admissível","equacao":"Equação / modelo de regressão","matriculaCadastro":"Matrícula da unidade","documentos":"Documentos referentes ao imóvel e/ou trabalho","informacoes":"Informações complementares","rt":"Responsável técnico","formacao":"Formação","crea":"CREA/CAU","cpfMat":"CPF/Matrícula","empresa":"Empresa","cnpj":"CNPJ","repLegal":"Representante legal","cpfRep":"CPF representante legal","local":"Local","dataEmissao":"Data de emissão","Garantia":"Locação","Ocupado":"Desocupado","Residencial":"Comercial/Institucional","Alvenaria":"Gesso","Cimentado":"Cerâmica Comercial","Abaixo":"Igual ou Acima","latHem":"Latitude - Hemisfério","Sul":"Norte","latGraus":"Latitude - Graus","latMin":"Latitude - Minutos","latSeg":"Latitude - Segundos","lonGraus":"Longitude Oeste - Graus","lonMin":"Longitude Oeste - Minutos","lonSeg":"Longitude Oeste - Segundos","Lojas":"Sala(s)","Isolado":"Isolado (parte de empreend. não condominial)","Isolada":"Justaposta","Quadrado":"Retangular","Plano":"Aclive para o Fundo","ed_insercao":"Implantação/Inserção","ed_uso":"Uso","ed_teto":"Teto","ed_cobertura":"Cobertura","ed_paredes":"Paredes externas","fachada":"Fachada principal","demaisFachadas":"Demais fachadas","esquadrias":"Esquadrias fachada principal","demaisEsquadrias":"Demais esquadrias","ed_idade":"Idade estimada","uic_pavimentos":"Pavimentos da Unidade","ed_localizacao":"Locação no terreno","ed_vista":"Vista panorâmica","ed_orientacao":"Orientação solar","uic_vagas":"Vagas de Garagem Definidas","ed_armarios":"Compartimentos com armários","ed_saloes":"Salões de lazer","uic_area_av":"Áreas de Construção Averbadas (m²)","uic_area_nav":"Áreas de Construção não Averbadas (m²)","ter_unidade_area":"Área (m²)","ter_unidade_testada":"Testada (m)","ter_unidade_profundidade":"Profundidade equivalente (m)","ter_unidade_posicao":"Posição","ter_unidade_greide":"Cota/Greide","ter_unidade_formato":"Formato aproximado","ter_unidade_inclinacao":"Inclinação","ter_unidade_cercamento":"Cercamento","ter_unidade_frente":"Cercamento frente","ter_unidade_laterais":"Cercamento laterais/fundos","ter_unidade_vocacao":"Vocação principal","ter_unidade_lados":"Lados do terreno","Sim":"Não","Casa":"Village","vagasCob":"Total Cobertas","vagasDesc":"Total Descobertas","ed_total_vagas":"Total","ed_total_averbada":"Total Averbada","ed_total_nao_averbada":"Total Não Averbada","ed_total_priv":"Privativa Unidade","ed_total_desc":"Privativa Descontínua","ed_total_com":"Comuns","ed_total_construida":"Total Construída"}};
+  const MULTI = ['infraUrbana', 'servicos', 'usosLogradouro', 'ocupTerreno', 'ocupacaoTerreo', 'infraEmp', 'equipamentos', 'influVal', 'influDes'];
+  const TEXTO_LIVRE = ['informacoes', 'documentos', 'situacao', 'pressupostos', 'endereco', 'divisao', 'justGarantia', 'reqGerais', 'reqFgts'];
+  function naoAtestados(ficha, st) {
+    const rot = ROTULOS[ficha] || {}; const out = [];
+    for (const k of Object.keys(rot)) {
+      if (TEXTO_LIVRE.includes(k)) continue;
+      const v = st[k]; if (typeof v !== 'string' || !v) continue;
+      const itens = MULTI.includes(k) ? v.split(/,\s*(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/) : [v];
+      if (itens.some(x => /^outr[oa]s\b/i.test(x.trim()))) out.push(rot[k] + ' : Não atestado');
+    }
+    return out;
   }
 
   function montarLai(V, d, comuns, R, atividade, pend, conf, semReqLai) {
