@@ -124,6 +124,8 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     c._fracao = fr ? fr[1].trim() : '';
     const docs = [...md.matchAll(/\n## ([^\n]+?\.pdf) — ([^\n]+)/gi)].map(m => m[1]);
     c._docs = docs;
+    const at = md.match(/\| area_total_m2 \| ([^|]+) \|/);
+    c._areaTotal = at ? at[1].trim() : '';
     return c;
   }
   function lerConvocacao(txt) {
@@ -413,7 +415,7 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     const [adjS, adjMotivo] = adjudicado(arqs, V, cfg); const adj = adjS === 'sim'; info.adjudicado = [adj, adjMotivo];
     const blocos = [];
     const comprovante = acharArquivo(arqs, /^04[^/]*\/[^/]*omprovante[^/]*\.pdf$/i);
-    if (comprovante) blocos.push(TXT_A);
+    // TXT_A (Relação Geral) vai para o campo Documentos da ficha, como o Daniel preencheu à mão
     if (adj) {
       const nat = [...new Set(NAO_ATESTADO.filter(([k]) => nrm(dados[k] || '').startsWith('outros')).map(([, r]) => r))];
       if (nat.length) blocos.push(nat.map(r => r + ' : Não atestado').join(' '));
@@ -431,9 +433,15 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
         blocos.push(fmt(TXT_C, { trat, nome, data: ddmmaaaa(dv), ini, fim }));
       } else {
         const falta = [['acompanhante', nome], ['hora de início', ini], ['hora de término', fim], ['data', dv]].filter(([, v]) => !v).map(([r]) => r);
-        conferir.push('texto da vistoria acompanhada não montado; falta no formulário: ' + falta.join(', '));
+        const trat = { 'sr.': 'do Sr.', 'sra.': 'da Sra.' }[nrm(dados.acompanhanteTratamento || '')] || 'do Sr.';
+        blocos.push(fmt(TXT_C, { trat, nome: nome || 'XXXXX', data: dv ? ddmmaaaa(dv) : 'XX/XX/XXXX', ini: ini || 'xx:xx', fim: fim || 'xx:xx' }));
+        conferir.push('texto da vistoria acompanhada com marcadores (XXXXX / xx:xx): falta no formulário ' + falta.join(', '));
       }
     }
+    const ref = campo1(pay1, 'referenciaMatricula');
+    const emis = dataPy(ref), base = dataPy(dados.dataVistoria) || new Date();
+    if (emis && (base - emis) / 864e5 > 30) blocos.push(fmt(TXT_D, { data: ddmmaaaa(emis) }));
+    else if (!emis) conferir.push('data de emissão da matrícula desconhecida: confira se cabe o texto de matrícula com mais de 30 dias');
     const n = tipoDesc === 'nenhum' ? dec.margem : pc;
     const nTxt = n != null ? (Number.isInteger(parseFloat(n)) ? br(Math.abs(parseFloat(n)), 0) : br(Math.abs(parseFloat(n)), 1)) : null;
     if (tipoDesc === 'nenhum' && nTxt) blocos.push(fmt(TXT_E, { n: nTxt }));
@@ -444,13 +452,20 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
       if (parseFloat(pc) > 0) conferir.push('percentual da captação positivo: na captação o ajuste é desconto (use negativo)');
       blocos.push(fmt(TXT_G, { n: nTxt }));
     } else if (tipoDesc) conferir.push(`desconto '${tipoDesc}' sem percentual${tipoDesc === 'nenhum' ? ' de margem' : ''}: texto do desconto não incluído`);
-    const ref = campo1(pay1, 'referenciaMatricula');
-    const emis = dataPy(ref), base = dataPy(dados.dataVistoria) || new Date();
-    if (emis && (base - emis) / 864e5 > 30) blocos.push(fmt(TXT_D, { data: ddmmaaaa(emis) }));
-    else if (!emis) conferir.push('data de emissão da matrícula desconhecida: confira se cabe o texto de matrícula com mais de 30 dias');
-    campos.informacoes = blocos.join('\n');
+    campos.informacoes = blocos.join('\n\n');
     info.blocos = blocos;
+    if (campos.equacao) campos.equacao = campos.equacao.replace(/\s+/g, ' ').trim();
     return { campos, conferir, info, adj };
+  }
+  // Relação de documentos, na forma que o Daniel preenche (S1512, 12/12/2026)
+  function documentosLaudo(arqs) {
+    const tem = re => Object.keys(arqs).some(p => re.test(p));
+    const l = [];
+    if (tem(/^04[^/]*\/Relat[^/]*\.(pdf|rtf)$/i)) l.push('Relatório estatístico');
+    if (tem(/^04[^/]*\/[^/]*\.sda$/i)) l.push('Modelo em formato .sda');
+    l.push('Autoretrato(Selfie)');
+    if (tem(/^04[^/]*\/[^/]*omprovante[^/]*\.pdf$/i)) l.push('Comprovante de vistoria');
+    return l.join('\n');
   }
   const campo1 = (pay1, id) => { const c = ((pay1 || {}).campos || []).find(x => x.id === id); return c ? s(c.valor) : ''; };
 
@@ -507,6 +522,13 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
   }
   function gms(x) { const a = Math.abs(x); let g = Math.floor(a), mi = Math.floor((a - g) * 60), se = Math.round(((a - g) * 60 - mi) * 60 * 100) / 100; if (se >= 60) { se = 0; mi++; } if (mi >= 60) { mi = 0; g++; } return [g, mi, se]; }
 
+  // ---------- formatos que o Daniel usa na ficha (comparação com a S1512 preenchida à mão, 12/12/2026) ----------
+  const TIPOS_LOGR = { 'av': 'Avenida', 'r': 'Rua', 'rua': 'Rua', 'etr': 'Estrada', 'est': 'Estrada', 'estr': 'Estrada', 'tv': 'Travessa', 'trav': 'Travessa', 'al': 'Alameda', 'pc': 'Praça', 'pca': 'Praça', 'rod': 'Rodovia', 'rdv': 'Rodovia', 'lgo': 'Largo', 'lg': 'Largo', 'vl': 'Vila', 'beco': 'Beco', 'estrada': 'Estrada', 'avenida': 'Avenida' };
+  function expandirLogradouro(t) { const m = s(t).match(/^(\S+?)\.?\s+(.*)$/); if (!m) return s(t); const k = nrm(m[1]).replace(/[^a-z]/g, ''); return TIPOS_LOGR[k] ? TIPOS_LOGR[k] + ' ' + m[2] : s(t); }
+  const cepFmt = c => { const d = s(c).replace(/\D/g, ''); return d.length === 8 ? d.slice(0, 2) + '.' + d.slice(2, 5) + '-' + d.slice(5) : s(c); };
+  const fracaoFmt = f => { const t = s(f).replace(/%/, '').trim(); const n = t.includes(',') ? numBr(t) : parseFloat(t); if (!Number.isFinite(n) || n <= 0) return ''; const pct = n <= 1 ? n * 100 : n; return pct >= 99.995 ? '' : br(pct, 2) + '%'; };
+  const ddmm = v => { const d = dataPy(v); return d ? ddmmaaaa(d) : s(v); };
+
   // ---------- montagem ----------
   // payloads que os agentes já gravam em simil/saida/S<nº>/ (etapa 1 e região), se vierem junto
   function lerAgentes(arqs) {
@@ -550,13 +572,14 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     const interessado = p1('interessadoAvaliacao') || (adj ? 'Unidade CAIXA' : 'Cliente Agência ou de CCA');
     if (pay1 && Array.isArray(pay1.revisar)) pay1.revisar.forEach(x => pend.push('Etapa 1 (agentes): ' + x));
 
-    const municipio = titulo(conf['Município'] || (s(conf['Cidade/UF']).split('/')[0]));
+    const munConf = conf['Município'] || (s(conf['Cidade/UF']).split('/')[0]);
+    const municipio = titulo(p1('municipioUnidade') && nrm(p1('municipioUnidade')) === nrm(munConf) ? p1('municipioUnidade') : munConf);
     const uf = s(conf['Cidade/UF']).split('/')[1] || '';
     const bairro = titulo(conf['Bairro']);
     const numero = p1('numeroImovel') || conf._numero;
-    const endBase = conf._logradouro ? titulo(conf._logradouro) + (numero ? ', ' + numero : '') : titulo(conf['Endereço']);
-    const compl = [conf._complemento, conf._bloco].filter(Boolean).join(' ');
-    const endereco = [endBase, compl].filter(Boolean).join(' - ');
+    const endBase = conf._logradouro ? expandirLogradouro(titulo(conf._logradouro)) + (numero ? ', ' + numero : '') : expandirLogradouro(titulo(conf['Endereço']));
+    const compl = titulo([conf._complemento, conf._bloco].filter(Boolean).join(' '));
+    const endereco = [endBase, compl].filter(Boolean).join(', ');
     const mat = s(conf['Matrícula RGI']);
     const matNum = p1('numeroUnidade_matricula') || (mat.match(/^(\d+)/) || [])[1] || '';
     const matOf = p1('cadastroUnidade') || ((mat.match(/Of[íi]cio:\s*(\d+)/) || [])[1] || '').replace(/^0+(?=\d)/, '');
@@ -572,18 +595,18 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     const sig = Object.assign({}, cfg.signatarios || {});
     if (!s(sig.empresa) && conf['Empresa']) sig.empresa = conf['Empresa'];
     if (!s(sig.cnpj) && conf['CNPJ']) sig.cnpj = conf['CNPJ'];
+    sig.cnpj = s(sig.cnpj).replace(/\D/g, '');
     if (!s(sig.rt) && conf['A/C']) sig.rt = titulo(conf['A/C']);
     const NOMES_SIG = { rt: 'responsável técnico', formacao: 'formação', crea: 'CREA/CAU', cpfMat: 'CPF do RT', empresa: 'empresa', cnpj: 'CNPJ', repLegal: 'representante legal', cpfRep: 'CPF do representante' };
     const faltaSig = Object.keys(NOMES_SIG).filter(k => !s(sig[k])).map(k => NOMES_SIG[k]);
     if (faltaSig.length) pend.push('Signatários: falta ' + faltaSig.join(', ') + '. Preencha uma vez em "Dados dos signatários" no dashboard (ou no quadro 1 do importador).');
-    pend.push('Relação de documentos: os anexos (Memória de Cálculo, Modelo de Regressão, comprovante, selfie) são anexados no SIMIL; na ficha, preencha a relação.');
 
     const semReq = V.requisito_nao_atendido === false || V.requisito_nao_atendido === undefined || V.requisito_nao_atendido === null;
     const num = v => (v === undefined || v === null || v === '') ? '' : String(v);
     const comuns = {
-      modeloNo: s(V.os), versao: '1', sigilo: '#INTERNO.CAIXA',
+      modeloNo: /\.\d{2}\.\d{2}\.\d{2}$/.test(s(V.os)) ? s(V.os) : s(V.os) + '.01', versao: '1', sigilo: '#INTERNO.CAIXA',
       unidadeDemandante: s(conv.demandante),
-      uf, municipio, distrito: municipio, bairro, endereco, cep: s(p1('cep') || conf['CEP']), cadMunicipal: p1('cadastro') || conf._inscricao,
+      uf, municipio, distrito: municipio, bairro, endereco, cep: cepFmt(p1('cep') || conf['CEP']), cadMunicipal: p1('cadastro') || conf._inscricao,
       finalidade, objetivo: p1('objetivoAvaliacao') || 'Valor de Compra e Venda', interessado,
       pressupostos: fatores,
       infraUrbana: (R.infraestrutura || []).join(', '), servicos: (R.servicos || []).join(', '), usosLogradouro: (R.usosPredominantes || []).join(', '),
@@ -604,19 +627,19 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
       valorAvaliacao: num(c3.valor), valorExtenso: s(c3.extenso),
       valorMin: num(c3.minimo), valorMax: num(c3.maximo),
       equacao: s(c3.equacao),
-      matNumero: matNum, matOficio: matOf, matCartorio: matCart, matUF: p1('ufUnidade') || uf, matComarca: p1('municipioUnidade'),
+      matNumero: matNum, matOficio: matOf, matCartorio: matOf, matUF: p1('ufUnidade') || uf, matComarca: titulo(p1('municipioUnidade')),
       matData: matData ? isoData(matData) : '', matCNM: p1('codigoNacionalMatricula') || conf._cnm,
-      documentos: '', informacoes: s(c3.informacoes),
+      documentos: documentosLaudo(arqs), informacoes: s(c3.informacoes),
       rt: s(sig.rt), formacao: s(sig.formacao), crea: s(sig.crea), cpfMat: s(sig.cpfMat), empresa: s(sig.empresa), cnpj: s(sig.cnpj), repLegal: s(sig.repLegal), cpfRep: s(sig.cpfRep),
-      local: municipio && uf ? municipio + '/' + uf : municipio, dataEmissao: hojeISO
+      local: s(sig.local), dataEmissao: hojeISO
     };
     if (!semReq) pend.push('A vistoria marcou requisito não atendido: selecione os requisitos e a justificativa na ficha.');
     if (!comuns.cadMunicipal) pend.push('Cadastro municipal não encontrado.');
     const gps = coordenadas(cfg.gps);
     if (gps && gps.espalhamento_m <= ESPALHAMENTO_MAX_M) {
       const [ag, am, as] = gms(gps.lat), [og, om, os] = gms(gps.lon);
-      Object.assign(comuns, { lat: String(gps.lat), lon: String(gps.lon), latHem: gps.lat < 0 ? 'Sul' : 'Norte', latGraus: String(ag), latMin: String(am), latSeg: String(as), lonGraus: String(og), lonMin: String(om), lonSeg: String(os), datum: 'WGS 84' });
-      pend.push(`Coordenadas: mediana do GPS de ${gps.fotos} fotos (90% delas a até ${gps.espalhamento_m} m do ponto). Datum WGS 84, o do GPS das fotos.`);
+      Object.assign(comuns, { lat: String(gps.lat), lon: String(gps.lon), latHem: gps.lat < 0 ? 'Sul' : 'Norte', latGraus: String(ag), latMin: String(am), latSeg: String(as), lonGraus: String(og), lonMin: String(om), lonSeg: String(os), datum: 'WGS84' });
+      pend.push(`Coordenadas: mediana do GPS de ${gps.fotos} fotos (90% delas a até ${gps.espalhamento_m} m do ponto). Datum WGS84, o do GPS das fotos.`);
     } else if (gps) pend.push(`Coordenadas: as fotos se espalham ${gps.espalhamento_m} m (limite ${ESPALHAMENTO_MAX_M} m), ponto não confiável. Mediana ${gps.lat}; ${gps.lon}. Confira e preencha na ficha.`);
     else pend.push('Coordenadas: as fotos não têm GPS. Preencha na ficha (ex.: pelo carimbo da selfie).');
     pend.push('Manifestação sobre a aceitação em garantia: em branco, é sua na revisão.');
@@ -624,6 +647,8 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     let st;
     if (ficha === 'isolada') {
       st = Object.assign({}, comuns, {
+        grupoModelo: 'Unidade Isolada Construção', dataVistoria: ddmm(d.dataVistoria),
+        fracao: fracaoFmt(conf._fracao), avPriv: num(numBr(conf._areaTotal.replace(/m2|m²/i, ''))),
         categoria: p1('categoria') || (/casa|sobrado/i.test(V.tipologia) ? 'Casa' : titulo(V.tipologia)),
         uso: /resid/i.test(d.uso) ? 'Residencial' : s(d.uso),
         ed_insercao: s(d.insercao), ed_uso: s(d.uso), ed_teto: s(d.teto), ed_cobertura: s(d.cobertura), ed_paredes: s(d.paredesExternas),
@@ -635,17 +660,17 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
         ter_unidade_area: String(numBR(d.terrenoArea) || ''), ter_unidade_testada: String(numBR(d.terrenoTestada) || ''),
         ter_unidade_posicao: s(d.terrenoPosicao), ter_unidade_greide: s(d.terrenoCota), ter_unidade_formato: s(d.terrenoFormato), ter_unidade_inclinacao: s(d.terrenoInclinacao),
         ter_unidade_cercamento: s(d.terrenoCercamento), ter_unidade_frente: s(d.terrenoCercFrente), ter_unidade_laterais: s(d.terrenoCercLateral), ter_unidade_vocacao: s(d.terrenoVocacao),
-        areaTerreno: String(numBR(d.terrenoArea) || ''), testada: String(numBR(d.terrenoTestada) || ''), posicaoTerreno: s(d.terrenoPosicao), cota: s(d.terrenoCota),
+        posicaoTerreno: s(d.terrenoPosicao), cota: s(d.terrenoCota),
         cercamento: s(d.terrenoCercamento), cercaFrente: s(d.terrenoCercFrente), cercaLF: s(d.terrenoCercLateral)
       });
-      pend.push('Lados do terreno: preencher na ficha.');
+      pend.push('Terreno do empreendimento (área total, testada, infraestrutura, padrão, conservação, controle de acesso, total de unidades) e lados do terreno: preencher na ficha.');
     } else if (ficha === 'predio') {
       const priv = numBr(p1('privUnidadeAverb')), comA = numBr(p1('comunsAverbada'));
       st = Object.assign({}, comuns, {
         categoria: /sala/i.test(V.tipologia) ? 'Sala comercial' : /loja/i.test(V.tipologia) ? 'Loja em prédio' : /vaga/i.test(V.tipologia) ? 'Vaga de garagem autônoma' : 'Apartamento',
         uso: s(d.uso), posicaoFisica: s(d.posicaoFisica), andar: s(d.andar), qtdAndar: s(d.unidadesAndar),
         pavUnidade: s(d.pavimentosUnidade), cobertura: s(d.cobertura), paredes: s(d.paredesInternas),
-        fracao: conf._fracao && conf._fracao !== '1,000' ? conf._fracao : '',
+        fracao: fracaoFmt(conf._fracao),
         avPriv: num(priv), avCom: num(comA),
         vcLivre: s(d.vagasCobertasLivres), vdLivre: s(d.vagasDescobertasLivres),
         implantacao: s(d.insercao), destinacao: s(d.predioDestinacao), pavPredio: s(d.predioPavimentos), subsolos: s(d.predioSubsolos), elevadores: s(d.predioElevadores),
@@ -661,10 +686,10 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     }
 
     if (ficha !== 'lai') {
-      const q = {}; COMODOS_UNID.forEach(([k, n]) => { const v = int(d[k]); if (v > 0) q[n] = String(v); });
+      const q = {}; COMODOS_UNID.forEach(([k, n]) => { const v = int(d[k]); if (v > 0) q[n] = v; });
       st._divisaoInterna = { quantidades: q, outros: '' };
       st.divisao = COMODOS_UNID.filter(([k]) => int(d[k]) > 0).map(([k, n]) => int(d[k]) + ' ' + n).join(', ');
-      st._equipamentos = equipParaFicha(V.equipamentos, EQUIP_FORM);
+      st._equipamentos = Array.isArray(V.equipamentos) && V.equipamentos.length ? equipParaFicha(V.equipamentos, EQUIP_FORM) : [];
       st.equipamentos = EQUIP_FORM.filter(x => st._equipamentos.includes(x)).join(', ');
     }
 
