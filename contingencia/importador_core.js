@@ -47,8 +47,10 @@
     c._complemento = compl ? compl[1].trim() : '';
     const bloco = md.match(/\| bloco \| ([^|]+) \|/);
     c._bloco = bloco ? bloco[1].trim() : '';
-    const fr = md.match(/\| fracao_ideal \| ([^|]+) \|/);
-    c._fracao = fr ? fr[1].trim() : '';
+    const frs = [...md.matchAll(/\| fracao_ideal \| ([^|]+) \|[^|]*\|\s*([^|]*)\|/g)].map(m => ({ v: m[1].trim(), conf: m[2].trim() }))
+      .filter(x => { const t = x.v.replace(/%/, ''); const n = t.includes(',') ? parseFloat(t.replace(/\./g, '').replace(',', '.')) : parseFloat(t); return n > 0 && n < 1; });
+    frs.sort((a, b) => (b.conf === 'alta') - (a.conf === 'alta'));
+    c._fracao = frs.length ? frs[0].v : '';
     const docs = [...md.matchAll(/\n## ([^\n]+?\.pdf) — ([^\n]+)/gi)].map(m => m[1]);
     c._docs = docs;
     const at = md.match(/\| area_total_m2 \| ([^|]+) \|/);
@@ -454,7 +456,7 @@
   const TIPOS_LOGR = { 'av': 'Avenida', 'r': 'Rua', 'rua': 'Rua', 'etr': 'Estrada', 'est': 'Estrada', 'estr': 'Estrada', 'tv': 'Travessa', 'trav': 'Travessa', 'al': 'Alameda', 'pc': 'Praça', 'pca': 'Praça', 'rod': 'Rodovia', 'rdv': 'Rodovia', 'lgo': 'Largo', 'lg': 'Largo', 'vl': 'Vila', 'beco': 'Beco', 'estrada': 'Estrada', 'avenida': 'Avenida' };
   function expandirLogradouro(t) { const m = s(t).match(/^(\S+?)\.?\s+(.*)$/); if (!m) return s(t); const k = nrm(m[1]).replace(/[^a-z]/g, ''); return TIPOS_LOGR[k] ? TIPOS_LOGR[k] + ' ' + m[2] : s(t); }
   const cepFmt = c => { const d = s(c).replace(/\D/g, ''); return d.length === 8 ? d.slice(0, 2) + '.' + d.slice(2, 5) + '-' + d.slice(5) : s(c); };
-  const fracaoFmt = f => { const t = s(f).replace(/%/, '').trim(); const n = t.includes(',') ? numBr(t) : parseFloat(t); if (!Number.isFinite(n) || n <= 0) return ''; const pct = n <= 1 ? n * 100 : n; return pct >= 99.995 ? '' : br(pct, 2) + '%'; };
+  const fracaoFmt = f => { const t = s(f).replace(/%/, '').trim(); const n = t.includes(',') ? numBr(t) : parseFloat(t); if (!Number.isFinite(n) || n <= 0) return ''; const pct = n <= 1 ? n * 100 : n; if (pct >= 99.995) return ''; let r = br(pct, pct >= 1 ? 2 : 4); if (pct < 1) r = r.replace(/0+$/, '').replace(/,(\d)$/, ',$10'); return r + '%'; };
   const ddmm = v => { const d = dataPy(v); return d ? ddmmaaaa(d) : s(v); };
 
   // ---------- montagem ----------
@@ -526,7 +528,7 @@
     if (!s(sig.cnpj) && conf['CNPJ']) sig.cnpj = conf['CNPJ'];
     sig.cnpj = s(sig.cnpj).replace(/\D/g, '');
     if (!s(sig.rt) && conf['A/C']) sig.rt = titulo(conf['A/C']);
-    const NOMES_SIG = { rt: 'responsável técnico', formacao: 'formação', crea: 'CREA/CAU', cpfMat: 'CPF do RT', empresa: 'empresa', cnpj: 'CNPJ', repLegal: 'representante legal', cpfRep: 'CPF do representante' };
+    const NOMES_SIG = { rt: 'responsável técnico', formacao: 'formação', crea: 'CREA/CAU', cpfMat: 'CPF do RT', empresa: 'empresa', cnpj: 'CNPJ', repLegal: 'representante legal', cpfRep: 'CPF do representante', local: 'local de emissão' };
     const faltaSig = Object.keys(NOMES_SIG).filter(k => !s(sig[k])).map(k => NOMES_SIG[k]);
     if (faltaSig.length) pend.push('Signatários: falta ' + faltaSig.join(', ') + '. Preencha uma vez em "Dados dos signatários" no dashboard (ou no quadro 1 do importador).');
 
@@ -544,7 +546,7 @@
       orientacao: s(d.orientacao), vista: s(d.vista),
       pisosSecos: s(d.pisoSecas), pisosMolhados: s(d.pisosMolhadas), paredesMolhadas: s(d.paredesMolhadas),
       padraoUnidade: s(d.padraoAcabamento), conservacaoUnidade: s(d.estadoConservacao),
-      vicios: s(d.patViciosGraves), danos: s(d.patOutros), estabilidade: s(d.patEstabilidade), habitabilidade: s(d.patHabitabilidade),
+      vicios: s(d.patViciosGraves), danos: s(d.patOutros), estabilidade: 'Aparentemente Possui', habitabilidade: 'Aparentemente Possui', // regra do Daniel (12/12/2026); o formulário traz a opção errada
       conformidade: s(d.imovelReal),
       garantia: '', // regra do Daniel (12/12/2026): a manifestação sobre a garantia é dele, na revisão
       _requirements: { gerais: [], fgts: [], compra: [] },
@@ -566,11 +568,11 @@
     if (!comuns.cadMunicipal) pend.push('Cadastro municipal não encontrado.');
     // regra dos agentes (PLANO_NOVA_ORDEM): adjudicado -> o ponto vem do endereço, o GPS das fotos não vale.
     // Se o agente de modelos já tem o ponto confirmado (ficha.json do modelo), usa esse.
-    const gps = coord ? { lat: coord[0], lon: coord[1], fotos: 0, espalhamento_m: 0, doModelo: true } : adj ? null : coordenadas(cfg.gps);
+    const gps = coord ? { lat: coord[0], lon: coord[1], fotos: 0, espalhamento_m: 0, doModelo: true } : coordenadas(cfg.gps);
     if (gps && gps.espalhamento_m <= ESPALHAMENTO_MAX_M) {
       const [ag, am, as] = gms(gps.lat), [og, om, os] = gms(gps.lon);
       Object.assign(comuns, { lat: String(gps.lat), lon: String(gps.lon), latHem: gps.lat < 0 ? 'Sul' : 'Norte', latGraus: String(ag), latMin: String(am), latSeg: String(as), lonGraus: String(og), lonMin: String(om), lonSeg: String(os), datum: 'WGS84' });
-      pend.push(gps.doModelo ? 'Coordenadas: as da ficha do agente de modelos.' : `Coordenadas: mediana do GPS de ${gps.fotos} fotos (90% delas a até ${gps.espalhamento_m} m do ponto). Datum WGS84, o do GPS das fotos.`);
+      pend.push(gps.doModelo ? 'Coordenadas: as da ficha do agente de modelos.' : `Coordenadas: mediana do GPS de ${gps.fotos} fotos (90% delas a até ${gps.espalhamento_m} m do ponto). Datum WGS84, o do GPS das fotos.` + (adj ? ' Imóvel adjudicado: confira se o ponto bate com o endereço.' : ''));
     } else if (gps) pend.push(`Coordenadas: as fotos se espalham ${gps.espalhamento_m} m (limite ${ESPALHAMENTO_MAX_M} m), ponto não confiável. Mediana ${gps.lat}; ${gps.lon}. Confira e preencha na ficha.`);
     else if (adj) pend.push('Coordenadas: imóvel adjudicado, o ponto vem do ENDEREÇO (o GPS das fotos não vale). Preencha na ficha.');
     else pend.push('Coordenadas: as fotos não têm GPS. Preencha na ficha (ex.: pelo carimbo da selfie).');
@@ -593,7 +595,8 @@
         ter_unidade_posicao: s(d.terrenoPosicao), ter_unidade_greide: s(d.terrenoCota), ter_unidade_formato: s(d.terrenoFormato), ter_unidade_inclinacao: s(d.terrenoInclinacao),
         ter_unidade_cercamento: s(d.terrenoCercamento), ter_unidade_frente: s(d.terrenoCercFrente), ter_unidade_laterais: s(d.terrenoCercLateral), ter_unidade_vocacao: s(d.terrenoVocacao),
         posicaoTerreno: s(d.terrenoPosicao), cota: s(d.terrenoCota),
-        cercamento: s(d.terrenoCercamento), cercaFrente: s(d.terrenoCercFrente), cercaLF: s(d.terrenoCercLateral)
+        cercamento: s(d.terrenoCercamento), cercaFrente: s(d.terrenoCercFrente), cercaLF: s(d.terrenoCercLateral),
+        conservacaoEmp: s(d.empConservacao), controle: s(d.empControleAcesso), infraEmp: (V.infra_empreendimento || []).join(', ')
       });
       pend.push('Terreno do empreendimento (área total, testada, infraestrutura, padrão, conservação, controle de acesso, total de unidades) e lados do terreno: preencher na ficha.');
     } else if (ficha === 'predio') {
@@ -608,8 +611,15 @@
         implantacao: s(d.insercao), destinacao: s(d.predioDestinacao), pavPredio: s(d.predioPavimentos), subsolos: s(d.predioSubsolos), elevadores: s(d.predioElevadores),
         unidadesPredio: s(d.predioUnidades), conservacaoPredio: s(d.predioConservacao), idade: faixaIdade(d.idadeAparente).replace(/≤/g, '<='),
         fachada: s(d.fachadaPrincipal), demaisFachadas: s(d.fachadaDemais), esquadrias: s(d.esquadriasPrincipal), demaisEsquadrias: s(d.esquadriasDemais),
-        padraoPredio: s(d.predioPadrao), cercamento: s(d.empCercamento), controle: s(d.empControleAcesso)
+        padraoPredio: s(d.predioPadrao), cercamento: s(d.empCercamento), controle: s(d.empControleAcesso),
+        cercaFrente: s(d.empCercaFrente), cercaLF: s(d.empCercaLateraisFundos),
+        conservacaoEmp: s(d.empConservacao),
+        ocupacaoTerreo: (V.ocupacao_terreo || []).join(', '), ocupTerreno: (V.ocupacao_terreno || []).join(', '), infraEmp: (V.infra_empreendimento || []).join(', '),
+        // regra do Daniel (12/12/2026): o que não é atestado (pisos/paredes "Outros") vale também para a circulação e a cobertura
+        pisoCirculacao: /^outros/i.test(s(d.pisoSecas)) ? s(d.pisoSecas) : s(d.pisoCirculacao), paredesCirculacao: /^outros/i.test(s(d.paredesMolhadas)) ? s(d.paredesMolhadas) : s(d.paredesCirculacao),
+        caracCobertura: /^outros/i.test(s(d.pisoSecas)) ? 'Outros' : s(d.caracCobertura)
       });
+      if (!st.cercaFrente || !st.cercaLF) pend.push('Cercamento da frente e das laterais/fundos: o formulário de vistoria ainda não tem esses campos. Preencher na ficha.');
       if (priv == null) pend.push('Área privativa averbada: sem o payload da etapa 1, ficou em branco.');
       pend.push('Prédio/empreendimento: taxa de condomínio, ocupação do térreo, circulação, cobertura do prédio, nº de prédios, total de unidades e terreno do empreendimento são manuais.');
       if (!st.fracao) pend.push('Fração ideal não encontrada nos documentos.');

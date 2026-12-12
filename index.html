@@ -7312,7 +7312,7 @@ const CONT_SIG_KEY='danthi-contingencia-signatarios';
 function _contSig(){try{return JSON.parse(localStorage.getItem(CONT_SIG_KEY)||'{}')||{}}catch(e){return {}}}
 function editarSignatariosContingencia(){
   const sig=_contSig();
-  const campos=[['rt','Responsável técnico'],['formacao','Formação'],['crea','CREA/CAU'],['cpfMat','CPF/Matrícula do RT'],['empresa','Empresa'],['cnpj','CNPJ'],['repLegal','Representante legal'],['cpfRep','CPF do representante legal']];
+  const campos=[['rt','Responsável técnico'],['formacao','Formação'],['crea','CREA/CAU'],['cpfMat','CPF/Matrícula do RT'],['empresa','Empresa'],['cnpj','CNPJ'],['repLegal','Representante legal'],['cpfRep','CPF do representante legal'],['local','Local de emissão (ex.: Niterói)']];
   for(const [k,l] of campos){const v=prompt(l+' (fica salvo neste aparelho):',sig[k]||'');if(v===null)return;sig[k]=v.trim();}
   try{localStorage.setItem(CONT_SIG_KEY,JSON.stringify(sig))}catch(e){}
   showToast('Signatários salvos.');
