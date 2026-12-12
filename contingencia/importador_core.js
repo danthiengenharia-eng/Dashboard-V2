@@ -166,6 +166,8 @@
     const linhas = texto.split('\n').map(l => l.trim().replace(/^\d+\)\s*/, ''));
     const r = { equacao: null, pontos: null, precisao_relatorio: null };
     for (let i = 0; i < linhas.length; i++) if (nrm(linhas[i]).startsWith('equacao de regressao')) { r.equacao = linhas.slice(i + 1, i + 12).find(x => x) || null; break; }
+    r.funcoes = {};
+    linhas.forEach((l, i) => { const m = nrm(l).match(/^funcao estimativa\s*(?:\((\w+)\))?\s*:?$/); if (!m) return; const k = m[1] || 'unica'; const f = linhas.slice(i + 1, i + 12).find(x => x); if (f && !(k in r.funcoes)) r.funcoes[k] = f; });
     try {
       const i0 = linhas.findIndex(l => nrm(l).startsWith('tabela de fundamentacao'));
       if (i0 < 0) throw 0;
@@ -323,7 +325,17 @@
     } else conferir.push('grau de precisão não calculado (o Resumo não tem mínimo/máximo do unitário)');
     const gf = grauFundamentacao(rel.pontos); info.pontos = rel.pontos; info.fundamentacao = gf;
     if (gf) campos.fundamentacao = gf; else conferir.push('grau de fundamentação não calculado (tabela de fundamentação não lida no Relatório)');
-    if (rel.equacao) campos.equacao = rel.equacao; else if (relP) conferir.push('equação de regressão não encontrada no Relatório');
+    // regra do Daniel (12/12/2026): dependente em ln -> função estimativa pela mediana; inversa -> função estimativa;
+    // forma direta -> equação de regressão
+    if (rel.equacao) {
+      const lhs = nrm(rel.equacao.split('=')[0]).replace(/\s+/g, '');
+      const fn = rel.funcoes || {};
+      if (/^ln\(/.test(lhs)) { if (fn.mediana) campos.equacao = fn.mediana; else conferir.push('dependente em ln: função estimativa (mediana) não encontrada no Relatório'); }
+      else if (/^1\//.test(lhs)) { const f = fn.unica || fn.mediana; if (f) campos.equacao = f; else conferir.push('dependente inversa: função estimativa não encontrada no Relatório'); }
+      else if (!/[\^²√]|raiz|sqrt|exp|ln|log/.test(lhs)) campos.equacao = rel.equacao;
+      else conferir.push('transformação da variável dependente não reconhecida (' + rel.equacao.split('=')[0].trim() + '): equação não preenchida');
+      info.transformacao = lhs;
+    } else if (relP) conferir.push('equação de regressão não encontrada no Relatório');
     // informações complementares
     const [adjS, adjMotivo] = adjudicado(arqs, V, cfg); const adj = adjS === 'sim'; info.adjudicado = [adj, adjMotivo];
     const blocos = [];
@@ -383,6 +395,44 @@
   }
   const COMODOS_UNID = [['quartos', 'Quarto(s)'], ['salas', 'Sala(s)'], ['cozinhas', 'Cozinha(s)'], ['banheirosSuite', 'Banheiro(s) Privativo(s)'], ['banheirosSociais', 'Banheiro(s) Social(ais)'], ['lavabos', 'Lavabo(s)'], ['areasServico', 'Área(s) de Serviço'], ['varandas', 'Sacada(s)/Varanda(s)']];
   const COMODOS_LAI = [['quartos', 'dvQuarto'], ['salas', 'dvSala'], ['cozinhas', 'dvCozinha'], ['banheirosSuite', 'dvBanhPriv'], ['banheirosSociais', 'dvBanhSocial'], ['lavabos', 'dvLavabo'], ['areasServico', 'dvAreaServ'], ['varandas', 'dvSacada']];
+
+  // ---------- coordenadas pelas fotos (porte de modelos/preenchimento.gps_fotos dos agentes) ----------
+  function gpsDoJpeg(buf) {
+    try {
+      const v = new DataView(buf instanceof ArrayBuffer ? buf : buf.buffer);
+      if (v.getUint16(0) !== 0xFFD8) return null;
+      let p = 2;
+      while (p + 4 < v.byteLength) {
+        const mk = v.getUint16(p), len = v.getUint16(p + 2);
+        if (mk === 0xFFE1 && v.getUint32(p + 4) === 0x45786966) {
+          const t = p + 10, le = v.getUint16(t) === 0x4949;
+          const u16 = o => v.getUint16(t + o, le), u32 = o => v.getUint32(t + o, le);
+          const ifd = (o, tag) => { const n = u16(o); for (let i = 0; i < n; i++) { const e = o + 2 + i * 12; if (u16(e) === tag) return e; } return -1; };
+          const e0 = ifd(u32(4), 0x8825); if (e0 < 0) return null;
+          const g = u32(e0 + 8);
+          const asc = tag => { const e = ifd(g, tag); return e < 0 ? '' : String.fromCharCode(v.getUint8(t + e + 8)); };
+          const rat3 = tag => { const e = ifd(g, tag); if (e < 0) return null; const o = u32(e + 8); const r = k => u32(o + k * 8) / u32(o + k * 8 + 4); return [r(0), r(1), r(2)]; };
+          const la = rat3(2), lo = rat3(4); if (!la || !lo) return null;
+          const grau = (x, ref) => { const d = x[0] + x[1] / 60 + x[2] / 3600; return /[SW]/i.test(ref) ? -d : d; };
+          return [grau(la, asc(1)), grau(lo, asc(3))];
+        }
+        if ((mk & 0xFF00) !== 0xFF00) break;
+        p += 2 + len;
+      }
+    } catch (e) { /* foto ilegível não impede as demais */ }
+    return null;
+  }
+  const ESPALHAMENTO_MAX_M = 120;
+  function coordenadas(pontos) {
+    pontos = (pontos || []).filter(p => p && -35 < p[0] && p[0] < 6 && -75 < p[1] && p[1] < -30);
+    if (!pontos.length) return null;
+    const med = a => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+    const c = [med(pontos.map(p => p[0])), med(pontos.map(p => p[1]))];
+    const m = (a, b) => Math.hypot((a[0] - b[0]) * 111000, (a[1] - b[1]) * 111000 * Math.cos(a[0] * Math.PI / 180));
+    const d = pontos.map(p => m(c, p)).sort((x, y) => x - y);
+    return { lat: Math.round(c[0] * 1e6) / 1e6, lon: Math.round(c[1] * 1e6) / 1e6, fotos: pontos.length, espalhamento_m: Math.round(d[Math.floor(0.9 * (d.length - 1))]) };
+  }
+  function gms(x) { const a = Math.abs(x); let g = Math.floor(a), mi = Math.floor((a - g) * 60), se = Math.round(((a - g) * 60 - mi) * 60 * 100) / 100; if (se >= 60) { se = 0; mi++; } if (mi >= 60) { mi = 0; g++; } return [g, mi, se]; }
 
   // ---------- montagem ----------
   // payloads que os agentes já gravam em simil/saida/S<nº>/ (etapa 1 e região), se vierem junto
@@ -460,7 +510,7 @@
     const comuns = {
       modeloNo: s(V.os), versao: '1', sigilo: '#INTERNO.CAIXA',
       unidadeDemandante: s(conv.demandante),
-      uf, municipio, bairro, endereco, cep: s(p1('cep') || conf['CEP']), cadMunicipal: p1('cadastro') || conf._inscricao,
+      uf, municipio, distrito: municipio, bairro, endereco, cep: s(p1('cep') || conf['CEP']), cadMunicipal: p1('cadastro') || conf._inscricao,
       finalidade, objetivo: p1('objetivoAvaliacao') || 'Valor de Compra e Venda', interessado,
       pressupostos: fatores,
       infraUrbana: (R.infraestrutura || []).join(', '), servicos: (R.servicos || []).join(', '), usosLogradouro: (R.usosPredominantes || []).join(', '),
@@ -471,7 +521,7 @@
       padraoUnidade: s(d.padraoAcabamento), conservacaoUnidade: s(d.estadoConservacao),
       vicios: s(d.patViciosGraves), danos: s(d.patOutros), estabilidade: s(d.patEstabilidade), habitabilidade: s(d.patHabitabilidade),
       conformidade: s(d.imovelReal),
-      garantia: semReq ? 'Sim, Somos Favoráveis à Aceitação do Imóvel Como Garantia' : '',
+      garantia: '', // regra do Daniel (12/12/2026): a manifestação sobre a garantia é dele, na revisão
       _requirements: { gerais: [], fgts: [], compra: [] },
       performance: s(d.performancePercebida), ofertas: s(d.nivelOferta), liquidez: s(d.liquidezInferida), metodo: s(d.metodoEspecificacao),
       fundamentacao: s(c3.fundamentacao), precisao: s(c3.precisao),
@@ -489,7 +539,14 @@
     };
     if (!semReq) pend.push('A vistoria marcou requisito não atendido: selecione os requisitos e a justificativa na ficha.');
     if (!comuns.cadMunicipal) pend.push('Cadastro municipal não encontrado.');
-    pend.push('Latitude/longitude: preencher na ficha.');
+    const gps = coordenadas(cfg.gps);
+    if (gps && gps.espalhamento_m <= ESPALHAMENTO_MAX_M) {
+      const [ag, am, as] = gms(gps.lat), [og, om, os] = gms(gps.lon);
+      Object.assign(comuns, { lat: String(gps.lat), lon: String(gps.lon), latHem: gps.lat < 0 ? 'Sul' : 'Norte', latGraus: String(ag), latMin: String(am), latSeg: String(as), lonGraus: String(og), lonMin: String(om), lonSeg: String(os), datum: 'WGS 84' });
+      pend.push(`Coordenadas: mediana do GPS de ${gps.fotos} fotos (90% delas a até ${gps.espalhamento_m} m do ponto). Datum WGS 84, o do GPS das fotos.`);
+    } else if (gps) pend.push(`Coordenadas: as fotos se espalham ${gps.espalhamento_m} m (limite ${ESPALHAMENTO_MAX_M} m), ponto não confiável. Mediana ${gps.lat}; ${gps.lon}. Confira e preencha na ficha.`);
+    else pend.push('Coordenadas: as fotos não têm GPS. Preencha na ficha (ex.: pelo carimbo da selfie).');
+    pend.push('Manifestação sobre a aceitação em garantia: em branco, é sua na revisão.');
 
     let st;
     if (ficha === 'isolada') {
@@ -527,7 +584,7 @@
       pend.push('Prédio/empreendimento: taxa de condomínio, ocupação do térreo, circulação, cobertura do prédio, nº de prédios, total de unidades e terreno do empreendimento são manuais.');
       if (!st.fracao) pend.push('Fração ideal não encontrada nos documentos.');
     } else {
-      st = montarLai(V, d, comuns, R, atividade, pend, conf);
+      st = montarLai(V, d, comuns, R, atividade, pend, conf, semReq);
     }
 
     if (ficha !== 'lai') {
@@ -552,7 +609,7 @@
     };
   }
 
-  function montarLai(V, d, comuns, R, atividade, pend, conf) {
+  function montarLai(V, d, comuns, R, atividade, pend, conf, semReqLai) {
     const endBase = conf._logradouro ? conf._logradouro + (conf._numero ? ', ' + conf._numero : '') : s(conf['Endereço']);
     const mNum = endBase.match(/,\s*(\S+)\s*$/);
     const st = {
@@ -577,8 +634,9 @@
       tArea: String(numBR(d.terrenoArea) || ''), tTestada: String(numBR(d.terrenoTestada) || ''),
       dataRef: s(d.dataVistoria),
       avGlobal: comuns.valorAvaliacao, eqPronto: comuns.equacao,
-      reqMin: comuns.garantia ? 'Sim, Atendeu' : '',
-      garantia: comuns.garantia,
+      reqMin: semReqLai ? 'Sim, Atendeu' : '',
+      garantia: '',
+      distrito: comuns.municipio, lat: comuns.lat || '', lon: comuns.lon || '', datum: comuns.datum || '',
       informacoes: comuns.informacoes, relacao: '',
       rt: comuns.rt, formacao: comuns.formacao, crea: comuns.crea, cpfMat: comuns.cpfMat, empresa: comuns.empresa, cnpj: comuns.cnpj, repLegal: comuns.repLegal, cpfRep: comuns.cpfRep,
       dataEmissao: comuns.dataEmissao
@@ -592,5 +650,5 @@
     return st;
   }
 
-  root.ImportadorSIMIL = { montarProjeto, rtfParaTexto, lerResumo, lerRelatorio, grauFundamentacao, grauPrecisao, estimativas, cheio, extenso, adjudicado, FICHAS };
+  root.ImportadorSIMIL = { montarProjeto, rtfParaTexto, lerResumo, lerRelatorio, grauFundamentacao, grauPrecisao, estimativas, cheio, extenso, adjudicado, FICHAS, gpsDoJpeg, coordenadas };
 })(typeof window !== 'undefined' ? window : globalThis);

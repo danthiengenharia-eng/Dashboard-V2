@@ -7325,7 +7325,7 @@ function _setContStatus(txt,tipo){
 async function _contListar(pastaId){
   const out=[];let pageToken=null;
   do{
-    const res=await gapi.client.drive.files.list({q:`'${pastaId}' in parents and trashed=false`,fields:'nextPageToken,files(id,name,mimeType,modifiedTime)',orderBy:'modifiedTime desc',pageSize:1000,pageToken:pageToken||undefined,supportsAllDrives:true,includeItemsFromAllDrives:true});
+    const res=await gapi.client.drive.files.list({q:`'${pastaId}' in parents and trashed=false`,fields:'nextPageToken,files(id,name,mimeType,modifiedTime,imageMediaMetadata/location)',orderBy:'modifiedTime desc',pageSize:1000,pageToken:pageToken||undefined,supportsAllDrives:true,includeItemsFromAllDrives:true});
     out.push(...(res.result.files||[]));pageToken=res.result.nextPageToken;
   }while(pageToken);
   return out;
@@ -7385,10 +7385,17 @@ async function gerarFichaContingencia(r){
     const arqs={};
     l01.forEach(f=>{arqs['01 - Convocação/'+f.name]=null;});l04.forEach(f=>{arqs['04 - Produtos/'+f.name]=null;});
     await Promise.all(quero.map(async([rel,f])=>{arqs[rel]=await _contTexto(f);}));
-    const res=ImportadorSIMIL.montarProjeto(arqs,{signatarios:_contSig(),atividade:r.atv,tipoVistoriaOS:r.tv});
+    const l03=p03?await _contListar(p03.id):[];
+    // coordenadas: GPS de todas as fotos da pasta 03 (mesma regra dos agentes: mediana, até 120 m de espalhamento)
+    const jpgs=l03.filter(f=>/\.jpe?g$/i.test(f.name));
+    let gps=jpgs.map(f=>f.imageMediaMetadata&&f.imageMediaMetadata.location).filter(l=>l&&Number.isFinite(l.latitude)).map(l=>[l.latitude,l.longitude]);
+    if(!gps.length&&jpgs.length){
+      _setContStatus('Lendo o GPS de '+jpgs.length+' fotos...');
+      gps=(await Promise.all(jpgs.map(async f=>{try{const rr=await fetch('https://www.googleapis.com/drive/v3/files/'+f.id+'?alt=media&supportsAllDrives=true',{headers:{Authorization:'Bearer '+TOKEN,Range:'bytes=0-262143'}});return rr.ok?ImportadorSIMIL.gpsDoJpeg(await rr.arrayBuffer()):null;}catch(e){return null;}}))).filter(Boolean);
+    }
+    const res=ImportadorSIMIL.montarProjeto(arqs,{signatarios:_contSig(),atividade:r.atv,tipoVistoriaOS:r.tv,gps});
     const V=JSON.parse(arqs['simil_vistoria.json']);
     const fotosV=(V.fotos||[]).slice().sort((a,b)=>(a.ordem||0)-(b.ordem||0));
-    const l03=p03?await _contListar(p03.id):[];
     const photos=[];let i=0;
     for(const fo of fotosV){
       i++;_setContStatus('Preparando foto '+i+' de '+fotosV.length+'...');
