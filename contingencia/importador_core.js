@@ -347,7 +347,15 @@
     if (res.dados_projecao.length) blocos.push('Dados para a projeção de valores:\n\n' + res.dados_projecao.map(([l, v]) => `${l} = ${v}`).join('\n'));
     if (adj) {
       const sio = lerJson(arqs, /^siopi_dados\.json$/) || {};
-      const contrato = s(sio.contrato_administracao || dec.contrato);
+      let contrato = s(sio.contrato_administracao || dec.contrato);
+      if (!contrato) {   // o SIOPI informa o contrato: está no nome dos documentos baixados (02) e no texto da conferência
+        const mdC = s(arqs['simil_conferencia.md']);
+        const txt = (mdC.match(/contrato\s+(?:n[º°o]\.?\s*)?(\d{9,}-\d)\b/i) || [])[1] || '';
+        const nomes = Object.keys(arqs).map(k => (k.match(/^02[^/]*\/(\d{9,})_[A-Za-zÀ-ú]/) || [])[1]).filter(Boolean);
+        const doNome = nomes.length && nomes.every(n => n === nomes[0]) ? nomes[0] : '';
+        contrato = txt && (!doNome || txt.startsWith(doNome)) ? txt : doNome;
+        if (contrato) conferir.push('Contrato Administração ' + contrato + ': lido ' + (txt ? 'da conferência' : 'do nome dos documentos do SIOPI') + ', confira o número');
+      }
       if (contrato) blocos.push(fmt(TXT_H, { contrato }));
       else { blocos.push(fmt(TXT_H, { contrato: '' }).replace(/[: ]+$/, '') + ':'); conferir.push('adjudicado sem o número do Contrato Administração (o SIOPI não trouxe): complete o texto'); }
     } else {

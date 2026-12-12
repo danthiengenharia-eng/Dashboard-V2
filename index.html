@@ -7368,8 +7368,8 @@ async function gerarFichaContingencia(r){
     if(!pastaId)throw new Error('Pasta da OS não encontrada no Drive.');
     const raiz=await _contListar(pastaId);
     const sub=re=>raiz.find(f=>f.mimeType==='application/vnd.google-apps.folder'&&re.test(f.name));
-    const p01=sub(/^01\s*-\s*Convoca/i),p03=sub(/^03\s*-\s*Rel/i),p04=sub(/^04\s*-\s*Produtos/i);
-    const [l01,l04]=await Promise.all([p01?_contListar(p01.id):[],p04?_contListar(p04.id):[]]);
+    const p01=sub(/^01\s*-\s*Convoca/i),p02=sub(/^02\s*-\s*Doc/i),p03=sub(/^03\s*-\s*Rel/i),p04=sub(/^04\s*-\s*Produtos/i);
+    const [l01,l02,l04]=await Promise.all([p01?_contListar(p01.id):[],p02?_contListar(p02.id):[],p04?_contListar(p04.id):[]]);
     const quero=[];
     const primeiro=(lista,re)=>lista.find(f=>re.test(f.name)&&f.mimeType!=='application/vnd.google-apps.folder');
     [[raiz,/^simil_vistoria\.json$/,'simil_vistoria.json'],[raiz,/^simil_decisao\.json$/,'simil_decisao.json'],[raiz,/^simil_status\.json$/,'simil_status.json'],[raiz,/^simil_auto\.json$/,'simil_auto.json'],[raiz,/^siopi_dados\.json$/,'siopi_dados.json'],[raiz,/^simil_conferencia\.md$/,'simil_conferencia.md'],
@@ -7383,7 +7383,7 @@ async function gerarFichaContingencia(r){
     if(!quero.some(([rel])=>rel==='simil_vistoria.json'))throw new Error('Esta OS ainda não tem simil_vistoria.json. Salve o formulário de vistoria primeiro.');
     _setContStatus('Lendo '+quero.length+' arquivos da OS (o relatório estatístico pode levar alguns segundos)...');
     const arqs={};
-    l01.forEach(f=>{arqs['01 - Convocação/'+f.name]=null;});l04.forEach(f=>{arqs['04 - Produtos/'+f.name]=null;});
+    l01.forEach(f=>{arqs['01 - Convocação/'+f.name]=null;});l02.forEach(f=>{arqs['02 - Documentos/'+f.name]=null;});l04.forEach(f=>{arqs['04 - Produtos/'+f.name]=null;});
     await Promise.all(quero.map(async([rel,f])=>{arqs[rel]=await _contTexto(f);}));
     const l03=p03?await _contListar(p03.id):[];
     // coordenadas: GPS de todas as fotos da pasta 03 (mesma regra dos agentes: mediana, até 120 m de espalhamento)
