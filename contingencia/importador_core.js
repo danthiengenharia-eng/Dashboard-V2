@@ -347,7 +347,7 @@
       const nat = [...new Set(NAO_ATESTADO.filter(([k]) => nrm(dados[k] || '').startsWith('outros')).map(([, r]) => r))];
       if (nat.length) blocos.push(nat.map(r => r + ' : Não atestado').join(' '));
     }
-    if (res.dados_projecao.length) blocos.push('Dados para a projeção de valores:\n' + res.dados_projecao.map(([l, v]) => `• ${l} = ${v}`).join('\n'));
+    if (res.dados_projecao.length) blocos.push('Dados para a projeção de valores:\n\n' + res.dados_projecao.map(([l, v]) => `${l} = ${v}`).join('\n'));
     if (adj) {
       const sio = lerJson(arqs, /^siopi_dados\.json$/) || {};
       const contrato = s(sio.contrato_administracao || dec.contrato);
@@ -366,7 +366,8 @@
       }
     }
     const ref = campo1(pay1, 'referenciaMatricula');
-    const emis = dataPy(ref), base = dataPy(dados.dataVistoria) || new Date();
+    // regra do Daniel (12/12/2026): conta da emissão da certidão até a data de elaboração do laudo (hoje)
+    const emis = dataPy(ref), base = cfg.dataLaudo ? dataPy(cfg.dataLaudo) : new Date();
     if (emis && (base - emis) / 864e5 > 30) blocos.push(fmt(TXT_D, { data: ddmmaaaa(emis) }));
     else if (!emis) conferir.push('data de emissão da matrícula desconhecida: confira se cabe o texto de matrícula com mais de 30 dias');
     const n = tipoDesc === 'nenhum' ? dec.margem : pc;
