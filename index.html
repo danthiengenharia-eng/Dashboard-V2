@@ -7372,12 +7372,18 @@ async function gerarFichaContingencia(r){
     const [l01,l04]=await Promise.all([p01?_contListar(p01.id):[],p04?_contListar(p04.id):[]]);
     const quero=[];
     const primeiro=(lista,re)=>lista.find(f=>re.test(f.name)&&f.mimeType!=='application/vnd.google-apps.folder');
-    [[raiz,/^simil_vistoria\.json$/,'simil_vistoria.json'],[raiz,/^simil_decisao\.json$/,'simil_decisao.json'],[raiz,/^simil_status\.json$/,'simil_status.json'],[raiz,/^simil_conferencia\.md$/,'simil_conferencia.md'],
-     [l01,/\.txt$/i,'01 - Convocação/convocacao.txt'],[l04,/^valores_motor\.json$/,'04 - Produtos/valores_motor.json'],[l04,/^Relat.*\.rtf$/i,'04 - Produtos/Relatorio.rtf']]
+    [[raiz,/^simil_vistoria\.json$/,'simil_vistoria.json'],[raiz,/^simil_decisao\.json$/,'simil_decisao.json'],[raiz,/^simil_status\.json$/,'simil_status.json'],[raiz,/^simil_auto\.json$/,'simil_auto.json'],[raiz,/^siopi_dados\.json$/,'siopi_dados.json'],[raiz,/^simil_conferencia\.md$/,'simil_conferencia.md'],
+     [l01,/\.txt$/i,'01 - Convocação/convocacao.txt'],[l04,/^contingencia_agentes\.json$/,'04 - Produtos/contingencia_agentes.json']]
       .forEach(([lista,re,rel])=>{const f=primeiro(lista,re);if(f)quero.push([rel,f]);});
+    raiz.filter(f=>/^simil_pedido.*\.json$/.test(f.name)).forEach(f=>quero.push([f.name,f]));
+    // Resumo e Relatório do SisDEA (como em simil/etapa3.achar_produtos: a cópia "(1)" fica por último)
+    const ordem04=re=>l04.filter(f=>re.test(f.name)).sort((a,b)=>(/\(\d+\)\.\w+$/.test(a.name)-/\(\d+\)\.\w+$/.test(b.name))||String(b.modifiedTime||'').localeCompare(String(a.modifiedTime||'')));
+    const fRes=ordem04(/esumo.*\.rtf$/i)[0];if(fRes)quero.push(['04 - Produtos/'+fRes.name,fRes]);
+    const rels=ordem04(/^Relat.*\.rtf$/i);const fRel=rels.find(f=>/S\d{3,}-/.test(f.name))||rels[0];if(fRel)quero.push(['04 - Produtos/'+fRel.name,fRel]);
     if(!quero.some(([rel])=>rel==='simil_vistoria.json'))throw new Error('Esta OS ainda não tem simil_vistoria.json. Salve o formulário de vistoria primeiro.');
     _setContStatus('Lendo '+quero.length+' arquivos da OS (o relatório estatístico pode levar alguns segundos)...');
     const arqs={};
+    l01.forEach(f=>{arqs['01 - Convocação/'+f.name]=null;});l04.forEach(f=>{arqs['04 - Produtos/'+f.name]=null;});
     await Promise.all(quero.map(async([rel,f])=>{arqs[rel]=await _contTexto(f);}));
     const res=ImportadorSIMIL.montarProjeto(arqs,{signatarios:_contSig(),atividade:r.atv,tipoVistoriaOS:r.tv});
     const V=JSON.parse(arqs['simil_vistoria.json']);
