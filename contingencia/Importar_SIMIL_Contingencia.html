@@ -421,7 +421,15 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     if (res.dados_projecao.length) blocos.push('Dados para a projeção de valores:\n\n' + res.dados_projecao.map(([l, v]) => `${l} = ${v}`).join('\n'));
     if (adj) {
       const sio = lerJson(arqs, /^siopi_dados\.json$/) || {};
-      const contrato = s(sio.contrato_administracao || dec.contrato);
+      let contrato = s(sio.contrato_administracao || dec.contrato);
+      if (!contrato) {   // o SIOPI informa o contrato: está no nome dos documentos baixados (02) e no texto da conferência
+        const mdC = s(arqs['simil_conferencia.md']);
+        const txt = (mdC.match(/contrato\s+(?:n[º°o]\.?\s*)?(\d{9,}-\d)\b/i) || [])[1] || '';
+        const nomes = Object.keys(arqs).map(k => (k.match(/^02[^/]*\/(\d{9,})_[A-Za-zÀ-ú]/) || [])[1]).filter(Boolean);
+        const doNome = nomes.length && nomes.every(n => n === nomes[0]) ? nomes[0] : '';
+        contrato = txt && (!doNome || txt.startsWith(doNome)) ? txt : doNome;
+        if (contrato) conferir.push('Contrato Administração ' + contrato + ': lido ' + (txt ? 'da conferência' : 'do nome dos documentos do SIOPI') + ', confira o número');
+      }
       if (contrato) blocos.push(fmt(TXT_H, { contrato }));
       else { blocos.push(fmt(TXT_H, { contrato: '' }).replace(/[: ]+$/, '') + ':'); conferir.push('adjudicado sem o número do Contrato Administração (o SIOPI não trouxe): complete o texto'); }
     } else {
@@ -847,7 +855,7 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
       if(agNome&&!agNome.startsWith(raiz.split('-')[0]))throw new Error('A pasta dos agentes ('+agNome+') não é desta OS ('+raiz.split('-')[0]+'). Escolha a pasta certa ou recarregue a página.');
       const querTexto=f=>{const r=rel(f);return /^(simil_(vistoria|decisao|status|auto)|simil_pedido[^/]*|siopi_dados)\.json$/.test(r)||/^simil_conferencia\.md$/.test(r)||/^01[^/]*\/[^/]+\.txt$/i.test(r)||/^04[^/]*\/([^/]*esumo[^/]*\.rtf|Relat[^/]*\.rtf|contingencia_agentes\.json)$/i.test(r)};
       const arqs={};const textos=lista.filter(querTexto);
-      lista.forEach(f=>{const r=rel(f);if(/^0[14][^/]*\/[^/]+$/.test(r))arqs[r]=null;});
+      lista.forEach(f=>{const r=rel(f);if(/^0[124][^/]*\/[^/]+$/.test(r))arqs[r]=null;});
       status('Lendo '+textos.length+' arquivos da OS '+raiz+'…');barra(5);
       for(const f of textos)arqs[rel(f)]=await lerTexto(f);
       Object.assign(arqs,agArqs);
