@@ -11207,6 +11207,147 @@ async function _uploadFotoParaDrive(file, nome, folderId, barId, onProgress){
     s.secoes.forEach(sec => sec.campos.forEach(c => { if (c.chave in v.padroes) c.padrao = v.padroes[c.chave]; if (v.ocultar.includes(c.chave)) c.oculto = true; }));
     return s;
   }
+  const NOVID = {
+ "_comentario": "Quando (UTC) cada campo entrou no formulário publicado. Só serve para formulários salvos antes de 13/12/2026: os novos gravam 'campos_vistos' e 'campos_pendentes', e dali em diante campo novo é percebido sozinho.",
+ "desde": {
+  "apartamento": {
+   "esquadriasDemais": "2026-11-25T12:31",
+   "fachadaDemais": "2026-11-25T12:31",
+   "acompanhante": "2026-12-04T01:05",
+   "admCondominio": "2026-12-04T01:05",
+   "areaServicoDescoberta": "2026-12-04T01:05",
+   "armariosComodos": "2026-12-04T01:05",
+   "banheiroEmpregada": "2026-12-04T01:05",
+   "banheiroServico": "2026-12-04T01:05",
+   "caracterizacaoCobertura": "2026-12-04T01:05",
+   "circulacaoParede": "2026-12-04T01:05",
+   "circulacaoPiso": "2026-12-04T01:05",
+   "closet": "2026-12-04T01:05",
+   "comunsNAverbada": "2026-12-04T01:05",
+   "condominioValor": "2026-12-04T01:05",
+   "copa": "2026-12-04T01:05",
+   "copaCozinhaConjugada": "2026-12-04T01:05",
+   "cozinhaAServicoConjugada": "2026-12-04T01:05",
+   "cozinhaAmericana": "2026-12-04T01:05",
+   "despensaDeposito": "2026-12-04T01:05",
+   "emailAdmCondominio": "2026-12-04T01:05",
+   "empConservacao": "2026-12-04T01:05",
+   "empCota": "2026-12-04T01:05",
+   "empPosicao": "2026-12-04T01:05",
+   "empProfundidade": "2026-12-04T01:05",
+   "escritorio": "2026-12-04T01:05",
+   "hall": "2026-12-04T01:05",
+   "horaFim": "2026-12-04T01:05",
+   "horaInicio": "2026-12-04T01:05",
+   "infra_empreendimento": "2026-12-04T01:05",
+   "mezanino": "2026-12-04T01:05",
+   "ocupacao_terreno": "2026-12-04T01:05",
+   "ocupacao_terreo": "2026-12-04T01:05",
+   "outrosSaloesQtd": "2026-12-04T01:05",
+   "privAssocNAverb": "2026-12-04T01:05",
+   "privUnidadeNAverb": "2026-12-04T01:05",
+   "quartoEmpregada": "2026-12-04T01:05",
+   "telAdmCondominio": "2026-12-04T01:05",
+   "terraco": "2026-12-04T01:05",
+   "unidadesTipologia": "2026-12-04T01:05",
+   "vagasCobertasBloqueadas": "2026-12-04T01:05",
+   "vagasDescobertasBloqueadas": "2026-12-04T01:05",
+   "acompanhanteTratamento": "2026-12-07T15:16",
+   "empArea": "2026-12-12T20:47",
+   "empCercFrente": "2026-12-12T20:47",
+   "empCercLateral": "2026-12-12T20:47",
+   "empNrPredios": "2026-12-12T20:47",
+   "empPadrao": "2026-12-12T20:47",
+   "empTestada": "2026-12-12T20:47",
+   "empTotalUnidades": "2026-12-12T20:47"
+  },
+  "casa": {
+   "acompanhante": "2026-12-04T01:05",
+   "admCondominio": "2026-12-04T01:05",
+   "areaServicoDescoberta": "2026-12-04T01:05",
+   "armariosComodos": "2026-12-04T01:05",
+   "banheiroEmpregada": "2026-12-04T01:05",
+   "banheiroServico": "2026-12-04T01:05",
+   "closet": "2026-12-04T01:05",
+   "comunsNAverbada": "2026-12-04T01:05",
+   "condominioValor": "2026-12-04T01:05",
+   "copa": "2026-12-04T01:05",
+   "copaCozinhaConjugada": "2026-12-04T01:05",
+   "cozinhaAServicoConjugada": "2026-12-04T01:05",
+   "cozinhaAmericana": "2026-12-04T01:05",
+   "despensaDeposito": "2026-12-04T01:05",
+   "emailAdmCondominio": "2026-12-04T01:05",
+   "empConservacao": "2026-12-04T01:05",
+   "empControleAcesso": "2026-12-04T01:05",
+   "empCota": "2026-12-04T01:05",
+   "empPosicao": "2026-12-04T01:05",
+   "empProfundidade": "2026-12-04T01:05",
+   "escritorio": "2026-12-04T01:05",
+   "hall": "2026-12-04T01:05",
+   "horaFim": "2026-12-04T01:05",
+   "horaInicio": "2026-12-04T01:05",
+   "infra_empreendimento": "2026-12-04T01:05",
+   "mezanino": "2026-12-04T01:05",
+   "ocupacao_terreno": "2026-12-04T01:05",
+   "outrosSaloesQtd": "2026-12-04T01:05",
+   "pavimentosUnidade": "2026-12-04T01:05",
+   "privAssocNAverb": "2026-12-04T01:05",
+   "privUnidadeNAverb": "2026-12-04T01:05",
+   "quartoEmpregada": "2026-12-04T01:05",
+   "telAdmCondominio": "2026-12-04T01:05",
+   "terraco": "2026-12-04T01:05",
+   "terrenoProfundidade": "2026-12-04T01:05",
+   "unidadesTipologia": "2026-12-04T01:05",
+   "acompanhanteTratamento": "2026-12-07T15:16",
+   "empArea": "2026-12-12T20:47",
+   "empNrPredios": "2026-12-12T20:47",
+   "empPadrao": "2026-12-12T20:47",
+   "empTestada": "2026-12-12T20:47",
+   "empTotalUnidades": "2026-12-12T20:47"
+  },
+  "lote": {
+   "acompanhante": "2026-12-04T01:05",
+   "admCondominio": "2026-12-04T01:05",
+   "condominioValor": "2026-12-04T01:05",
+   "emailAdmCondominio": "2026-12-04T01:05",
+   "empConservacao": "2026-12-04T01:05",
+   "empControleAcesso": "2026-12-04T01:05",
+   "horaFim": "2026-12-04T01:05",
+   "horaInicio": "2026-12-04T01:05",
+   "infra_empreendimento": "2026-12-04T01:05",
+   "ocupacao_terreno": "2026-12-04T01:05",
+   "outrosSaloesQtd": "2026-12-04T01:05",
+   "telAdmCondominio": "2026-12-04T01:05",
+   "terrenoProfundidade": "2026-12-04T01:05",
+   "unidadesTipologia": "2026-12-04T01:05",
+   "acompanhanteTratamento": "2026-12-07T15:16"
+  }
+ },
+ "padroes_mudados": [
+  {
+   "tipologias": [
+    "apartamento",
+    "casa"
+   ],
+   "chave": "patEstabilidade",
+   "em": "2026-12-12T20:47",
+   "antes": "Aparentemente Não Possui, Vide Informações Complementares"
+  },
+  {
+   "tipologias": [
+    "apartamento",
+    "casa"
+   ],
+   "chave": "patHabitabilidade",
+   "em": "2026-12-12T20:47",
+   "antes": "Aparentemente Não Possui, Vide Informações Complementares"
+  }
+ ],
+ "nao_avisar": [
+  "outrosSaloesQtd"
+ ]
+};                        // campos novos e padrões que mudaram (simil/formulario_novidades.json)
+  let PEND = {}, PEND_INI = {}, PEND_SALVO = '', SO_PEND = true;
   let FINAL = null, R = null, D = {}, GRUPOS = {}, REGIAO = {}, FOTOS = [], DISPON = [], PASTA = null, STATUS = null, REGREV = false, REQNAO = false;
   const GRUPOS_CHK = () => Object.keys(SPEC).filter(g => SPEC[g] && Array.isArray(SPEC[g].multi));   // equipamentos, benfeitorias, ocupação, infraestrutura...
 
@@ -11294,12 +11435,73 @@ async function _uploadFotoParaDrive(file, nome, folderId, barId, onProgress){
     }
     const caixa = h('div', { class: 'sv-campo', 'data-chave': c.chave }, rot, ctl, vozMarca(c.chave));
     ['input', 'change', 'click'].forEach(ev => ctl.addEventListener(ev, e => { if (ev !== 'click' || (e.target.closest && e.target.closest('button'))) vozTocado(c.chave, caixa); }, true));
+    pendLigar(c.chave, caixa);
     return caixa;
   }
 
   function secao(titulo, campos, nota) {
     if (!campos.some(c => !c.oculto)) return null;
     return h('div', { class: 'sv-sec' }, h('h3', null, titulo), nota ? h('div', { class: 'sv-nota' }, nota) : null, campos.filter(c => !c.oculto).map(campo));
+  }
+
+  // ---------- campos que faltam em formulário antigo (13/12/2026) ----------
+  // Mesma regra de formulario_novidades.py (Python, usada na Central). PEND: chave -> 'vazio' (campo novo, em branco), 'padrao' (campo novo que
+  // abriu com o padrão), 'mudou' (guarda o padrão antigo) ou 'obrigatorio'. Sai da lista ao preencher ou ao tocar em "Conferi esta parte". Só avisa: não trava nada.
+  const pendVisiveis = () => SPEC.secoes.flatMap(s => s.campos).filter(c => !c.oculto && !NOVID.nao_avisar.includes(c.chave));
+  function pendCalcular(salvo) {
+    const p = {}; if (!salvo) return p;
+    const em = String(salvo.atualizado_em || ''), dados = salvo.dados || {}, desde = NOVID.desde[TIP] || {}, vistos = salvo.campos_vistos, guardados = salvo.campos_pendentes || {};
+    const vazio = v => !String(v ?? '').trim();
+    // padrão que mudou: vale também para campo oculto (o SIMIL usa o valor salvo); ele aparece no formulário até ser escolhido
+    SPEC.secoes.flatMap(s => s.campos).forEach(c => {
+      const k = c.chave, m = NOVID.padroes_mudados.find(x => x.chave === k && x.tipologias.includes(TIP));
+      if (m && c.padrao !== m.antes && (vistos ? guardados[k] === 'mudou' : em < m.em && dados[k] === m.antes)) { p[k] = 'mudou'; c.oculto = false; }
+    });
+    pendVisiveis().forEach(c => {
+      if (p[c.chave]) return;
+      const k = c.chave, temPadrao = !vazio(c.padrao);
+      const novo = vistos ? !vistos.includes(k) : em < (desde[k] || '') || (temPadrao && !(k in dados));
+      if (vistos && guardados[k]) p[k] = guardados[k];
+      else if (novo && vazio(dados[k])) p[k] = temPadrao ? 'padrao' : 'vazio';
+    });
+    GRUPOS_CHK().forEach(g => { if (vistos && guardados[g]) p[g] = guardados[g]; else if (!(g in salvo)) p[g] = 'vazio'; });
+    if (Object.keys(p).length) pendVisiveis().forEach(c => { if (!p[c.chave] && (SPEC.obrigatorios || []).includes(c.chave) && vazio(dados[c.chave])) p[c.chave] = 'obrigatorio'; });   // senão ficaria escondido em "só o que falta"
+    return p;
+  }
+  const pendSaida = () => ({ campos_vistos: [...pendVisiveis().map(c => c.chave), ...GRUPOS_CHK()].filter(k => !PEND[k]), campos_pendentes: PEND });
+  function pendLigar(chave, caixa) {
+    if (!PEND_INI[chave]) return;
+    caixa.classList.add('sv-falta'); caixa.dataset.chave = chave;
+    caixa.append(h('div', { class: 'sv-falta-nota' }));
+    ['input', 'change', 'click'].forEach(ev => caixa.addEventListener(ev, e => {
+      if (ev === 'click' && !(e.target.closest && e.target.closest('button'))) return;
+      const v = chave in GRUPOS || (SPEC[chave] && SPEC[chave].multi) ? (GRUPOS[chave] || []).join('') : String(D[chave] ?? '').trim();
+      if (v) delete PEND[chave]; else PEND[chave] = PEND_INI[chave];
+      pendAtualizar();
+    }));
+  }
+  const pendFalta = n => n === 1 ? 'Falta 1 campo' : 'Faltam ' + n + ' campos';
+  function pendAtualizar() {
+    const raiz = document.getElementById('sv-campos'), painel = document.getElementById('sv-pend'); if (!raiz || !painel) return;
+    const total = Object.keys(PEND_INI).length, resta = Object.keys(PEND).length;
+    painel.style.display = total ? '' : 'none'; if (!total) return;
+    raiz.classList.toggle('sv-so-falta', SO_PEND);
+    const TXT = { obrigatorio: 'Obrigatório, em branco', vazio: 'Campo novo, em branco', padrao: 'Campo novo: abriu com o padrão, confira', mudou: 'O padrão deste campo mudou. Está marcado o antigo: toque na opção certa' };
+    raiz.querySelectorAll('.sv-falta').forEach(e => { const t = PEND[e.dataset.chave]; e.classList.toggle('ok', !t); e.querySelector('.sv-falta-nota').textContent = t ? TXT[t] : '✔ conferido'; });
+    const partes = [];
+    raiz.querySelectorAll('.sv-sec').forEach(s => {
+      const campos = [...(s.matches('.sv-falta') ? [s] : []), ...s.querySelectorAll('.sv-falta')]; s.classList.toggle('sv-sem-falta', !campos.length); if (!campos.length) return;
+      const abertos = campos.filter(e => PEND[e.dataset.chave]);
+      let b = s.querySelector('.sv-falta-ok');
+      if (!b) { b = h('button', { type: 'button', class: 'sv-mini sv-falta-ok', onclick: e => { e.stopPropagation(); campos.forEach(x => { if (PEND[x.dataset.chave] !== 'mudou') delete PEND[x.dataset.chave]; }); pendAtualizar(); } }, 'Conferi esta parte: deixar como está'); s.append(b); }
+      b.style.display = abertos.some(e => PEND[e.dataset.chave] !== 'mudou') ? '' : 'none';
+      partes.push([s.querySelector('h3').textContent, abertos.length, s]);
+    });
+    painel.innerHTML = '';
+    painel.append(h('b', null, resta ? pendFalta(resta) : 'Tudo conferido'),
+      h('div', { class: 'sv-nota' }, resta ? 'Este formulário foi salvo em ' + PEND_SALVO + '. Depois disso o formulário ganhou campos. O que você já tinha preenchido continua aqui.' : 'Salve o formulário para guardar.'),
+      h('div', { class: 'sv-chips', style: 'margin:8px 0' }, partes.filter(x => x[1]).map(x => h('button', { type: 'button', class: 'sv-chip', onclick: () => x[2].scrollIntoView({ behavior: 'smooth', block: 'start' }) }, x[0] + ' · ' + x[1]))),
+      h('button', { type: 'button', class: 'sv-mini sv-so', onclick: () => { SO_PEND = !SO_PEND; pendAtualizar(); } }, SO_PEND ? 'Mostrar o formulário inteiro' : 'Mostrar só o que falta'));
   }
 
   // ---------- fotos ----------
@@ -11395,7 +11597,7 @@ async function _uploadFotoParaDrive(file, nome, folderId, barId, onProgress){
   function montarSaida() {
     return {
       versao: 1, atualizado_em: new Date().toISOString(), os: R.osp || R.os, tipologia: TIP, variante: VAR,
-      dados: D, ...Object.fromEntries(GRUPOS_CHK().map(g => [g, GRUPOS[g] || []])), requisito_nao_atendido: REQNAO, ...(FINAL ? { finalizado: true, finalizado_em: FINAL } : {}),
+      dados: D, ...Object.fromEntries(GRUPOS_CHK().map(g => [g, GRUPOS[g] || []])), requisito_nao_atendido: REQNAO, ...(FINAL ? { finalizado: true, finalizado_em: FINAL } : {}), ...pendSaida(),
       fotos: FOTOS.map((f, i) => ({ ordem: i + 1, id: f.id, nome: f.nome, legenda: f.legenda, descricao: f.descricao })),
       ...vozSaida()
     };
@@ -11425,8 +11627,10 @@ async function _uploadFotoParaDrive(file, nome, folderId, barId, onProgress){
         if (MARCAS_GRUPOS[g]) { MARCAS_GRUPOS[g] = MARCAS_GRUPOS[g].filter(x => v.includes(x.valor)); const m = sec.querySelector('.sv-marca'); if (m) { const nova = vozNotaGrupo(g); if (nova) m.replaceWith(nova); else m.remove(); } }
       }, true));
       const nota = vozNotaGrupo(g); if (nota) sec.append(nota);
+      pendLigar(g, sec);
       CAMPOS_BOX.append(sec);
     });
+    pendAtualizar();
   }
   async function salvar(msg) {
     try { await salvarJson('simil_vistoria.json', montarSaida()); vozSalvou(); if (msg) showToast('Formulário salvo na pasta da OS.'); return true; }
@@ -11451,6 +11655,7 @@ async function _uploadFotoParaDrive(file, nome, folderId, barId, onProgress){
       if (salvo && (String(salvo.tipologia || 'apartamento') !== TIP || (salvo.variante || null) !== VAR)) salvo = null;                  // formulário salvo de outra tipologia: não reaproveita
       if (salvo) { Object.assign(D, salvo.dados || {}); GRUPOS = Object.fromEntries(GRUPOS_CHK().map(g => [g, salvo[g] || []])); REQNAO = !!salvo.requisito_nao_atendido; FINAL = salvo.finalizado_em || null; FOTOS = (salvo.fotos || []).map(f => ({ id: f.id, nome: f.nome, legenda: f.legenda, descricao: f.descricao })); }
       vozRestaurar(salvo);
+      PEND = pendCalcular(salvo); PEND_INI = { ...PEND }; SO_PEND = true; PEND_SALVO = salvo && salvo.atualizado_em ? new Date(salvo.atualizado_em).toLocaleDateString('pt-BR') : '';
       const pf = await findFolderByRole(PASTA, 'fotos');
       if (pf) {
         const fl = await gapi.client.drive.files.list({ q: "'" + pf + "' in parents and mimeType contains 'image/' and trashed=false", fields: 'files(id,name,thumbnailLink)', pageSize: 200, orderBy: 'name', supportsAllDrives: true, includeItemsFromAllDrives: true });
@@ -11464,6 +11669,7 @@ async function _uploadFotoParaDrive(file, nome, folderId, barId, onProgress){
       box.append(h('div', { class: 'sv-topo' }, h('div', null, h('b', null, 'Vistoria SIMIL · OS ' + (r.item || '')), h('div', { class: 'sv-nota' }, (r.tip || '') + ' — ' + (r.end || ''))), h('button', { type: 'button', class: 'sv-x', onclick: fechar }, '✕')));
       box.append(h('div', { class: 'sv-cores' }, 'Cor da seleção:', CORES.map(c => { const bt = h('button', { type: 'button', class: 'sv-cor', 'data-c': c, style: 'background:' + c, title: c }); bt.addEventListener('click', () => { try { localStorage.setItem('sv-cor', c); } catch (e) { /* ok */ } aplicaCor(c); }); return bt; })));
       aplicaCor(cor);
+      box.append(h('div', { id: 'sv-pend', style: 'display:none' }));
       box.append(vozSecao());
       CAMPOS_BOX = h('div', { id: 'sv-campos' }); box.append(CAMPOS_BOX);
       renderCampos();
@@ -11478,15 +11684,15 @@ async function _uploadFotoParaDrive(file, nome, folderId, barId, onProgress){
       const salvarBtn = h('button', { type: 'button', class: 'sv-btn', onclick: () => salvar(true) }, 'Salvar formulário');
       const b3 = h('button', { type: 'button', id: 'sv-btn3', class: 'sv-btn sv-prim bloq', onclick: async () => {
         if (b3.dataset.liberado !== '1') { showToast('Há condições pendentes: veja a lista acima.'); return; }
-        const duvidosos = vozAConferir();
-        if (!confirm((duvidosos ? 'Atenção: ' + duvidosos + ' campo(s) do ditado ainda marcado(s) com "Confira".\n\n' : '') + 'Finalizar o formulário? Ele segue para as variáveis do modelo. Você ainda pode corrigir e salvar de novo depois.')) return;
+        const duvidosos = vozAConferir(), faltam = Object.keys(PEND).length;
+        if (!confirm((faltam ? 'Atenção: ' + pendFalta(faltam).toLowerCase() + ' do formulário atual por conferir.\n\n' : '') + (duvidosos ? 'Atenção: ' + duvidosos + ' campo(s) do ditado ainda marcado(s) com "Confira".\n\n' : '') + 'Finalizar o formulário? Ele segue para as variáveis do modelo. Você ainda pode corrigir e salvar de novo depois.')) return;
         const antes = FINAL; FINAL = new Date().toISOString();
         if (!(await salvar(false))) { FINAL = antes; return; }
         showToast('Formulário finalizado.'); atualizarTrava();
       } }, FINAL ? 'Finalizar de novo' : 'Finalizar formulário');
       box.append(h('div', { class: 'sv-acoes' }, salvarBtn, b3));
       ov.innerHTML = ''; ov.append(box);
-      vozRetomar();
+      vozRetomar(); pendAtualizar();
       atualizarTrava();
     } catch (e) { console.error('[vistoria]', e); fechar(); showToast('Erro ao abrir o formulário: ' + (e.message || e)); }
   };
@@ -11494,6 +11700,7 @@ async function _uploadFotoParaDrive(file, nome, folderId, barId, onProgress){
   const css = document.createElement('style');
   css.textContent = '#sv-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;overflow:auto;padding:12px 12px 0}.sv-box{max-width:720px;margin:0 auto;background:var(--mica-bg,#0e0e10);color:var(--text-primary,#f2f2f4);border:1px solid var(--mica-border,#333);border-radius:14px;padding:14px;font-family:inherit}.sv-topo{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin-bottom:6px}.sv-x{background:none;border:0;color:inherit;font-size:20px;cursor:pointer}.sv-sec{border-top:1px solid var(--mica-border,#333);padding:10px 0}.sv-sec h3{font-size:14px;margin:0 0 6px}.sv-sec h4{font-size:13px;margin:10px 0 4px}.sv-nota,.sv-info{font-size:11px;color:var(--text-muted,#888)}.sv-campo{margin:8px 0}.sv-rot{font-size:12px;color:var(--text-secondary,#aaa);margin-bottom:4px}.sv-chips{display:flex;flex-wrap:wrap;gap:6px}.sv-chip{font-size:13px;padding:7px 11px;border-radius:8px;border:1px solid var(--mica-border-light,#444);background:var(--mica-surface,#1a1a1c);color:inherit;cursor:pointer}.sv-chip.on{background:color-mix(in srgb,var(--sv-sel,#4ade80) 22%,transparent);border-color:var(--sv-sel,#4ade80);color:var(--sv-sel,#4ade80);font-weight:600}.sv-cores{display:flex;gap:6px;align-items:center;font-size:11px;color:var(--text-muted,#888)}.sv-cor{width:18px;height:18px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}.sv-cor.on{border-color:#fff}.sv-in,.sv-sel{width:100%;padding:9px;border-radius:8px;border:1px solid var(--mica-border-light,#444);background:var(--mica-surface,#1a1a1c);color:inherit;font-size:14px}.sv-num{display:flex;gap:6px;align-items:center}.sv-num .sv-in{width:90px;text-align:center}.sv-step{width:38px;height:38px;border-radius:8px;border:1px solid var(--mica-border-light,#444);background:var(--mica-surface,#1a1a1c);color:inherit;font-size:18px;cursor:pointer}.sv-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}.sv-foto{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;border:2px solid transparent;cursor:pointer;background:#222}.sv-foto img{width:100%;height:100%;object-fit:cover}.sv-foto.on{border-color:var(--sv-sel,#4ade80)}.sv-ord{background:#4ade80;color:#052;border-radius:50%;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}.sv-foto .sv-ord{position:absolute;top:4px;left:4px}.sv-leg{display:flex;gap:8px;align-items:flex-start;margin:6px 0}.sv-legcampos{flex:1;display:grid;gap:4px}.sv-ck{display:flex;gap:8px;font-size:13px;padding:4px 0}.sv-ck.ok span:first-child{color:#4ade80}.sv-ck.no span:first-child{color:#888}.sv-ck small{color:var(--text-muted,#888)}.sv-rev{display:block;font-size:13px;margin-top:8px}.sv-acoes{display:flex;gap:8px;position:sticky;bottom:0;background:var(--mica-bg,#0e0e10);padding:10px 0}.sv-btn{flex:1;padding:12px;border-radius:10px;border:1px solid var(--mica-border-light,#444);background:var(--mica-surface,#1a1a1c);color:inherit;font-size:14px;cursor:pointer}.sv-prim{background:rgba(var(--accent-rgb,156,4,4),.3);border-color:rgb(var(--accent-rgb,156,4,4))}.sv-btn.bloq{opacity:.55}.sv-load{padding:30px;text-align:center}.sv-in,.sv-sel{font-size:16px!important}.sv-step{width:46px!important;height:46px!important;font-size:22px!important}.sv-num .sv-in{width:84px!important;height:46px;font-size:18px!important}.sv-chip{min-height:40px}.sv-rapido{margin-bottom:6px}.sv-n{min-width:46px;text-align:center}.sv-ditado{min-height:120px;resize:vertical;font-family:inherit;margin:8px 0}.sv-voz-botao{width:100%}.sv-voz-estado{font-size:13px;margin-top:8px}.sv-linha{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.sv-mini{font-size:13px;padding:7px 10px;border-radius:8px;border:1px solid var(--mica-border-light,#444);background:var(--mica-surface,#1a1a1c);color:inherit;cursor:pointer;white-space:nowrap}.sv-mini:disabled{opacity:.6}.sv-marca{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:12px;margin-top:4px;padding:4px 8px;border-left:3px solid #60a5fa;color:var(--text-secondary,#aaa)}.sv-marca.regra{border-left-color:#c084fc}.sv-marca.conf{border-left-color:#f59e0b;background:rgba(245,158,11,.10);color:inherit}.sv-bloco{margin-top:10px}.sv-bloco h4{margin:0 0 2px}.sv-bloco.falta h4{color:#ef4444}.sv-bloco.atencao h4{color:#f59e0b}.sv-item{display:flex;gap:8px;justify-content:space-between;align-items:center;font-size:13px;padding:5px 0;border-bottom:1px solid var(--mica-border,#333)}.sv-det{margin-top:8px;font-size:13px}.sv-det summary{cursor:pointer;padding:6px 0}.sv-rotbloco{margin:6px 0;font-size:13px}@media(max-width:600px){#sv-overlay{padding:4px 4px 0}.sv-box{padding:10px;border-radius:10px}.sv-acoes{gap:6px;padding:8px 0 calc(8px + env(safe-area-inset-bottom))}.sv-btn{padding:10px 6px;font-size:13px;border-radius:8px}.sv-chip{font-size:14px;padding:8px 12px}}';
   css.textContent += '#sv-conversa{position:fixed;inset:0;z-index:10000;overflow:auto;background:var(--mica-bg,#0e0e10);color:var(--text-primary,#f2f2f4);padding:max(14px,env(safe-area-inset-top)) 14px max(20px,env(safe-area-inset-bottom))}.sv-conv-caixa{max-width:560px;margin:0 auto}.sv-conv-barra{height:4px;border-radius:4px;background:var(--mica-surface,#1a1a1c);overflow:hidden}.sv-conv-barra i{display:block;height:100%;width:0;background:rgb(var(--accent-rgb,156,4,4));transition:width .3s}.sv-conv-bola{width:84px;height:84px;border-radius:50%;margin:22px auto 10px;background:var(--mica-surface,#2a2a2e);border:2px solid var(--mica-border-light,#444)}.sv-conv-bola.falando{border-color:rgb(var(--accent-rgb,156,4,4));animation:svfala 1.1s ease-in-out infinite}.sv-conv-bola.ouvindo{background:#4ade80;border-color:#4ade80;animation:svouve 1.6s ease-in-out infinite}.sv-conv-bola.pensando{border-style:dashed;animation:svpensa 2.4s linear infinite}@keyframes svfala{50%{transform:scale(1.09)}}@keyframes svouve{50%{box-shadow:0 0 0 12px rgba(74,222,128,.22)}}@keyframes svpensa{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.sv-conv-bola{animation:none!important}}.sv-conv-estado{text-align:center;font-size:13px;color:var(--text-secondary,#aaa)}.sv-conv-pergunta{font-size:19px;line-height:1.4;text-align:center;margin:12px 0 6px}.sv-conv-ouvido{min-height:24px;text-align:center;font-size:15px;color:var(--text-secondary,#bbb)}.sv-conv-aviso{font-size:13px;color:#fbbf24;text-align:center}.sv-conv-aviso:not(:empty){margin:8px 0}.sv-conv-botoes{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.sv-conv-botoes .sv-btn{flex:1 1 90px}.sv-conv-botoes .sv-prim{flex:1 1 100%;padding:15px;font-size:16px}.sv-conv-campos{margin:12px 0}.sv-conv-campos div{display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--mica-border,#333)}.sv-conv-campos span{color:var(--text-secondary,#aaa)}.sv-conv-campos b{text-align:right;font-weight:500}.sv-conv-campos .ok b{color:#4ade80}.sv-conv-fala{padding:6px 0;font-size:14px;border-bottom:1px solid var(--mica-border,#333)}.sv-conv-fala small{color:var(--text-muted,#888)}';
+  css.textContent += '#sv-pend{border:1px solid #fbbf24;border-radius:10px;padding:12px;margin:10px 0}#sv-pend b{font-size:15px}.sv-so{width:100%;padding:10px}.sv-falta:not(.ok) .sv-falta-nota{color:#fbbf24}.sv-falta-nota{font-size:11px;margin-top:4px;color:#4ade80}.sv-so-falta .sv-campo:not(.sv-falta),.sv-so-falta .sv-sem-falta{display:none}.sv-sec{scroll-margin-top:8px}.sv-falta-ok{display:block;width:100%;padding:10px;margin-top:10px}';
   document.head.append(css);
 })();
 
