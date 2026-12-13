@@ -10049,43 +10049,80 @@ function _compEditor(canvas,pts){         // tela cheia: arrastar os 4 cantos. D
     requestAnimationFrame(desenhar);
   });
 }
-function _compRecortarRealcar(cv,canvas,pts){   // endireita a folha e aplica o realce em cores ("cor mágica")
+const COMP_FOTO=4096, COMP_FOLHA=3508;         // foto inteira da câmera de 12 MP; folha A4 a 300 dpi (lado maior)
+function _compFoco(cv,rgb){               // nitidez da letra em 5 faixas da folha: traço fino ÷ traço largo (não depende de luz nem de contraste)
+  // calibrado em 13/12/2026 com 12 comprovantes reais: boas 0,43 a 0,49 (mediana das faixas); a desfocada, 0,25
+  const g=new cv.Mat(), f1=new cv.Mat(), f4=new cv.Mat(), a=new cv.Mat(), b=new cv.Mat(), faixas=[];
+  try{
+    cv.cvtColor(rgb,g,cv.COLOR_RGB2GRAY);
+    const W=1600, H=Math.round(g.rows*W/g.cols);
+    cv.resize(g,g,new cv.Size(W,H),0,0,cv.INTER_AREA);
+    cv.GaussianBlur(g,f1,new cv.Size(0,0),1); cv.GaussianBlur(g,f4,new cv.Size(0,0),4);
+    cv.absdiff(g,f1,a); cv.absdiff(f1,f4,b);
+    const A=a.data, B=b.data;
+    const p98=(D,x0,x1,y0,y1)=>{ const h=new Uint32Array(256); let n=0;
+      for(let y=y0;y<y1;y++) for(let x=x0;x<x1;x++){ h[D[y*W+x]]++; n++; }
+      let s=0; for(let v=0;v<256;v++){ const t=s+h[v]; if(t>=n*0.98) return v-1+(n*0.98-s)/h[v]; s=t; } return 255; };
+    for(let i=0;i<5;i++){ const l=[];
+      for(let j=0;j<3;j++){ const q=[Math.floor(j*W/3),Math.floor((j+1)*W/3),Math.floor(i*H/5),Math.floor((i+1)*H/5)], pb=p98(B,...q); if(pb>8) l.push(p98(A,...q)/pb); }
+      l.sort((x,y)=>x-y); faixas.push(l.length?l[l.length>>1]:null); }
+  }finally{ [g,f1,f4,a,b].forEach(m=>m.delete()); }
+  const v=faixas.filter(x=>x!==null), o=v.slice().sort((x,y)=>x-y), ruins=v.filter(x=>x<0.28).length;
+  return {faixas, ruim: v.length<2?'' : o[o.length>>1]<0.35?'toda' : ruins>=2?'parte' : ''};
+}
+function _compRealce(cv,rgb){             // papel branco, sombra fora e letra nítida, em cores. Altera e devolve o próprio rgb
+  // 1) luz do papel em cada ponto e em cada cor (tira sombra e tom azulado/amarelado): fecha letras e campos, sobra o papel
+  const f=8, luz=new cv.Mat();
+  cv.resize(rgb,luz,new cv.Size(Math.max(16,Math.round(rgb.cols/f)),Math.max(16,Math.round(rgb.rows/f))),0,0,cv.INTER_AREA);
+  cv.medianBlur(luz,luz,3);
+  const kk=Math.max(5,Math.round(Math.min(luz.cols,luz.rows)*0.075))|1, ker=cv.getStructuringElement(cv.MORPH_RECT,new cv.Size(kk,kk));
+  cv.morphologyEx(luz,luz,cv.MORPH_CLOSE,ker); ker.delete();
+  cv.GaussianBlur(luz,luz,new cv.Size(0,0),Math.max(1,kk/8));
+  cv.resize(luz,luz,new cv.Size(rgb.cols,rgb.rows),0,0,cv.INTER_LINEAR);
+  { const L=luz.data, R=rgb.data;
+    const G=new Float32Array(256); for(let v=0;v<256;v++) G[v]=Math.min(3.2,232/Math.max(40,v));
+    for(let i=0;i<R.length;i++){ const v=R[i]*G[L[i]]; R[i]=v>255?255:v; } }
+  luz.delete();
+  // 2) nitidez: reforça o traço fino e, mais de leve, o traço largo (proporcional ao tamanho da folha)
+  const u=rgb.cols/1700, b=new cv.Mat();
+  cv.GaussianBlur(rgb,b,new cv.Size(0,0),2.6*u); cv.addWeighted(rgb,1.35,b,-0.35,0,rgb);
+  cv.GaussianBlur(rgb,b,new cv.Size(0,0),1.0*u); cv.addWeighted(rgb,1.9,b,-0.9,0,rgb);
+  b.delete();
+  // 3) o papel (e a textura dele) vira branco; o escuro ganha corpo. Mesma curva nas 3 cores
+  const T=new Uint8ClampedArray(256), P=28, Q=216;
+  for(let v=0;v<256;v++){ const x=Math.min(1,Math.max(0,(v-P)/(Q-P))); T[v]=Math.round(255*Math.pow(x,1.12)); }
+  const R=rgb.data; for(let i=0;i<R.length;i++) R[i]=T[R[i]];
+  return rgb;
+}
+function _compRecortarRealcar(cv,canvas,pts,lado){   // endireita a folha, mede o foco e aplica o realce em cores
   const [a,b,c,d]=pts, L=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
   let w=Math.max(L(a,b),L(d,c)), h=Math.max(L(a,d),L(b,c));
-  const k=Math.min(1.6,2480/Math.max(w,h)); w=Math.round(w*k); h=Math.round(h*k);   // ~300 dpi em A4
-  const src=cv.imread(canvas); let dst=new cv.Mat();
-  const M1=cv.matFromArray(4,1,cv.CV_32FC2,[a.x,a.y,b.x,b.y,c.x,c.y,d.x,d.y]);
-  const M2=cv.matFromArray(4,1,cv.CV_32FC2,[0,0,w,0,w,h,0,h]);
-  const T=cv.getPerspectiveTransform(M1,M2);
-  cv.warpPerspective(src,dst,T,new cv.Size(w,h),cv.INTER_CUBIC,cv.BORDER_REPLICATE);
-  src.delete(); M1.delete(); M2.delete(); T.delete();
-  { const m=Math.round(Math.min(w,h)*0.01);       // corta 1% das bordas (resto da mesa na linha do recorte)
-    const roi=dst.roi(new cv.Rect(m,m,w-2*m,h-2*m)); const tmp=roi.clone(); roi.delete(); dst.delete(); dst=tmp; }
-  // realce fiel (como scanner): só corrige a ILUMINAÇÃO, medida em escala grande (uns 10% da folha), para não
-  // confundir campos cinza e faixas coloridas com sombra. Mesmo ganho nos 3 canais: cores não mudam.
-  const rgb=new cv.Mat(); cv.cvtColor(dst,rgb,cv.COLOR_RGBA2RGB); dst.delete();
-  const cinza=new cv.Mat(); cv.cvtColor(rgb,cinza,cv.COLOR_RGB2GRAY);
-  const f=8, pq=new cv.Mat(); cv.resize(cinza,pq,new cv.Size(Math.max(8,Math.round(cinza.cols/f)),Math.max(8,Math.round(cinza.rows/f))),0,0,cv.INTER_AREA);
-  const kk=Math.max(3,Math.round(Math.min(pq.cols,pq.rows)*0.10))|1;
-  const ker=cv.getStructuringElement(cv.MORPH_ELLIPSE,new cv.Size(kk,kk));
-  cv.dilate(pq,pq,ker); ker.delete();
-  cv.GaussianBlur(pq,pq,new cv.Size(kk,kk),0);
-  const luz=new cv.Mat(); cv.resize(pq,luz,new cv.Size(cinza.cols,cinza.rows),0,0,cv.INTER_LINEAR); pq.delete(); cinza.delete();
-  const LZ=luz.data, R=rgb.data;
-  for(let i=0,j=0;i<LZ.length;i++,j+=3){
-    const g=Math.min(1.6,242/Math.max(60,LZ[i]));      // papel vai a ~242 (branco sem estourar), ganho limitado
-    for(let c2=0;c2<3;c2++){ let v=R[j+c2]*g; v=v>242?242+(v-242)*0.25:v; R[j+c2]=v>255?255:v; }
-  }
-  luz.delete();
-  const fim=new cv.Mat(); cv.convertScaleAbs(rgb,fim,1.06,-8); rgb.delete();   // contraste leve, sem saturar
-  const out=document.createElement('canvas'); cv.imshow(out,fim); fim.delete();
-  return {url:out.toDataURL('image/jpeg',0.9),w:out.width,h:out.height};
+  const k=Math.min(1.6,(lado||COMP_FOLHA)/Math.max(w,h)); w=Math.round(w*k); h=Math.round(h*k);
+  const mats=[], M=m=>{mats.push(m);return m;};
+  try{
+    const src=M(cv.imread(canvas)), dst=M(new cv.Mat());
+    const M1=M(cv.matFromArray(4,1,cv.CV_32FC2,[a.x,a.y,b.x,b.y,c.x,c.y,d.x,d.y]));
+    const M2=M(cv.matFromArray(4,1,cv.CV_32FC2,[0,0,w,0,w,h,0,h]));
+    const T=M(cv.getPerspectiveTransform(M1,M2));
+    cv.warpPerspective(src,dst,T,new cv.Size(w,h),k<0.6?cv.INTER_AREA:cv.INTER_CUBIC,cv.BORDER_REPLICATE);
+    src.delete(); mats.splice(mats.indexOf(src),1);
+    const m=Math.round(Math.min(w,h)*0.01);          // corta 1% das bordas (resto da mesa na linha do recorte)
+    const roi=M(dst.roi(new cv.Rect(m,m,w-2*m,h-2*m))), rgb=M(new cv.Mat());
+    cv.cvtColor(roi,rgb,cv.COLOR_RGBA2RGB);
+    roi.delete(); dst.delete(); mats.splice(mats.indexOf(roi),1); mats.splice(mats.indexOf(dst),1);
+    let foco={ruim:''}; try{ foco=_compFoco(cv,rgb); }catch(e){ console.warn('[comprovante] foco',e); }
+    _compRealce(cv,rgb);
+    const out=document.createElement('canvas'); cv.imshow(out,rgb);
+    const r={url:out.toDataURL('image/jpeg',0.9),w:out.width,h:out.height,foco};
+    out.width=out.height=0;                           // o iPhone só devolve a memória do canvas assim
+    return r;
+  }finally{ mats.forEach(m=>{ try{m.delete();}catch(e){ /* já liberado */ } }); }
 }
 async function _compPagina(arq){          // uma página: scanner completo, ou ajuste simples se o OpenCV não vier
   let cv=null;
   try{ showToast('⏳ Preparando o scanner...'); cv=(await _compTempo(_compCV(),40000,'scanner indisponível')).cv; }catch(e){ cv=null; }
   if(!cv){ showToast('Scanner indisponível: usando ajuste simples.'); return _compImagem(arq); }
-  const canvas=await _compCanvas(arq,3000);
+  let canvas=await _compCanvas(arq,COMP_FOTO);
   let pts=null; try{ pts=_compDetectar(cv,canvas); }catch(e){ console.warn(e); }
   if(!pts){ const mx=canvas.width*0.05, my=canvas.height*0.05;
     pts=[{x:mx,y:my},{x:canvas.width-mx,y:my},{x:canvas.width-mx,y:canvas.height-my},{x:mx,y:canvas.height-my}]; }
@@ -10093,7 +10130,16 @@ async function _compPagina(arq){          // uma página: scanner completo, ou a
   if(esc==='refazer') return 'refazer';
   showToast('⏳ Digitalizando...');
   await new Promise(r=>setTimeout(r,50));
-  return _compRecortarRealcar(cv,canvas,_compOrdenar(esc));
+  const ord=_compOrdenar(esc); let pg;
+  try{ pg=_compRecortarRealcar(cv,canvas,ord); }
+  catch(e){                                // celular com pouca memória: repete no tamanho de antes
+    console.warn('[comprovante] tamanho cheio falhou',e);
+    const larg=canvas.width; canvas.width=canvas.height=0; canvas=await _compCanvas(arq,3000); const q=canvas.width/larg;
+    pg=_compRecortarRealcar(cv,canvas,ord.map(p=>({x:p.x*q,y:p.y*q})),2480);
+  }
+  canvas.width=canvas.height=0;
+  if(pg.foco.ruim&&await _compPergunta((pg.foco.ruim==='toda'?'A foto saiu desfocada.':'Uma parte da folha saiu desfocada.')+' Para ficar legível: afaste o celular uns 30 cm, toque na folha para focar e espere firmar.','📷 Fotografar de novo','Usar assim mesmo')) return 'refazer';
+  return pg;
 }
 async function digitalizarComprovante(r){
   if(!AUTH){showToast('Entre com Google primeiro.');return;}
