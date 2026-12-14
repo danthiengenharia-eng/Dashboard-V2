@@ -122,17 +122,28 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     c._complemento = compl ? compl[1].trim() : '';
     const bloco = md.match(/\| bloco \| ([^|]+) \|/);
     c._bloco = bloco ? bloco[1].trim() : '';
-    const frs = [...md.matchAll(/\| fracao_ideal \| ([^|]+) \|[^|]*\|\s*([^|]*)\|/g)].map(m => {
-        const q = m[1].trim().match(/^(\d+)\s*\/\s*(\d+)(?![\d.,])/);   // "1/48 do respectivo terreno"
-        return { v: q && +q[2] ? String(+q[1] / +q[2]) : m[1].trim(), conf: m[2].trim() };
-      })
-      .filter(x => { const t = x.v.replace(/%/, ''); const n = t.includes(',') ? parseFloat(t.replace(/\./g, '').replace(',', '.')) : parseFloat(t); return n > 0 && n < 1; });
-    frs.sort((a, b) => (b.conf === 'alta') - (a.conf === 'alta'));
-    c._fracao = frs.length ? frs[0].v : '';
+    // fração ideal sempre em decimal: a linha em % calculada pelo leitor de documentos; sem ela (leituras antigas), o texto do documento
+    const nFr = x => parseFloat(x.includes(',') ? x.replace(/\./g, '').replace(',', '.') : x);
+    const terr = (md.match(/\| area_terreno_(?:condominio_)?m2 \| (\d[\d.,]*)/) || [])[1];
+    const fracaoDec = t => {
+      const q = t.match(/(\d[\d.,]*)\s*\/\s*(\d[\d.,]*)/);             // "1/48 do respectivo terreno", "27,90/350,00 avos"
+      if (q) return nFr(q[2]) ? nFr(q[1]) / nFr(q[2]) : NaN;
+      const m = t.match(/(\d[\d.,]*)\s*(%?)/); if (!m) return NaN;
+      const x = nFr(m[1]), a = terr ? nFr(terr) : 0;
+      if (m[2] && !(x < 1 && x / 100 * a < 3 && x * a >= 3)) return x / 100;   // "0,1950%" em 278,60 m² quer dizer 19,50%
+      return x;
+    };
+    const lerFr = (campo, dec) => [...md.matchAll(new RegExp('\\| ' + campo + ' \\| ([^|]+) \\|[^|]*\\|\\s*([^|]*)\\|([^|\\n]*)', 'g'))]
+      .map(m => ({ v: dec(m[1].trim()), conf: m[2].trim(), obs: m[3] })).filter(x => x.v > 0 && x.v < 1).sort((a, b) => (b.conf === 'alta') - (a.conf === 'alta'));
+    const emPct = lerFr('fracao_ideal_pct', t => nFr(t) / 100), frs = emPct.length ? emPct : lerFr('fracao_ideal', fracaoDec);
+    c._fracao = frs.length ? String(frs[0].v) : '';
+    c._fracaoConferir = frs.length && /CONFIRA/.test(frs[0].obs) ? frs[0].obs.trim() : '';
     const docs = [...md.matchAll(/\n## ([^\n]+?\.pdf) — ([^\n]+)/gi)].map(m => m[1]);
     c._docs = docs;
     const at = md.match(/\| area_total_m2 \| ([^|]+) \|/);
     c._areaTotal = at ? at[1].trim() : '';
+    const ac = md.match(/\| area_construida_m2 \| (\d[\d.,]*)\s*(?:m2|m²)? \|/i);
+    c._areaConstruida = ac ? ac[1] : '';
     return c;
   }
   function lerConvocacao(txt) {
@@ -665,11 +676,24 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     else pend.push('Coordenadas: as fotos não têm GPS. Preencha na ficha (ex.: pelo carimbo da selfie).');
     pend.push('Manifestação sobre a aceitação em garantia: em branco, é sua na revisão.');
 
+    if (conf._fracaoConferir) pend.push('Fração ideal: ' + conf._fracaoConferir);
+    // terreno: vale o formulário; em branco, o que a matrícula diz (valor calculado pelos agentes não entra)
+    const daMatricula = [];
+    const terreno = (doForm, id, rotulo) => {
+      const v = numBR(doForm); if (v) return String(v);
+      const c = ((pay1 || {}).campos || []).find(x => x.id === id), n = c && !/CALCULADO/.test(s(c.obs || c.observacao) + s(c.origem).toUpperCase()) ? numBR(s(c.valor)) : NaN;
+      if (!n) return '';
+      daMatricula.push(rotulo + ' ' + s(c.valor)); return String(n);
+    };
+
+    const semTotal = !conf._areaTotal && conf._areaConstruida;
+    if (semTotal && ficha === 'isolada') pend.push('Área: os documentos só trazem a área construída, ' + conf._areaConstruida + ' m². Confira.');
+
     let st;
     if (ficha === 'isolada') {
       st = Object.assign({}, comuns, {
         grupoModelo: 'Unidade Isolada Construção', dataVistoria: ddmm(d.dataVistoria),
-        fracao: fracaoFmt(conf._fracao), avPriv: num(numBr(conf._areaTotal.replace(/m2|m²/i, ''))),
+        fracao: fracaoFmt(conf._fracao), avPriv: num(numBr((semTotal ? conf._areaConstruida : conf._areaTotal).replace(/m2|m²/i, ''))),
         categoria: p1('categoria') || (/casa|sobrado/i.test(V.tipologia) ? 'Casa' : titulo(V.tipologia)),
         uso: /resid/i.test(d.uso) ? 'Residencial' : s(d.uso),
         ed_insercao: s(d.insercao), ed_uso: s(d.uso), ed_teto: s(d.teto), ed_cobertura: s(d.cobertura), ed_paredes: s(d.paredesExternas),
@@ -678,14 +702,14 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
         ed_subsolos: s(d.pavSubsolo), ed_terreos: s(d.pavTerreo), ed_mezaninos: s(d.pavMezanino), ed_sobrelojas: s(d.pavSobreloja), ed_outros_pav: s(d.pavSuperiores), ed_coberturas: s(d.pavCobertura),
         ed_localizacao: s(d.implantacao), ed_vista: s(d.vista), ed_orientacao: s(d.orientacao),
         vagasCob: s(d.vagasCobertas), vagasDesc: s(d.vagasDescobertas),
-        ter_unidade_area: String(numBR(d.terrenoArea) || ''), ter_unidade_testada: String(numBR(d.terrenoTestada) || ''),
+        ter_unidade_area: terreno(d.terrenoArea, 'terreno_area', 'área do terreno da unidade'), ter_unidade_testada: terreno(d.terrenoTestada, 'terreno_testada', 'testada da unidade'),
         ter_unidade_posicao: s(d.terrenoPosicao), ter_unidade_greide: s(d.terrenoCota), ter_unidade_formato: s(d.terrenoFormato), ter_unidade_inclinacao: s(d.terrenoInclinacao),
         ter_unidade_cercamento: s(d.terrenoCercamento), ter_unidade_frente: s(d.terrenoCercFrente), ter_unidade_laterais: s(d.terrenoCercLateral), ter_unidade_vocacao: s(d.terrenoVocacao),
         posicaoTerreno: s(d.terrenoPosicao), cota: s(d.terrenoCota),
         cercamento: s(d.terrenoCercamento), cercaFrente: s(d.terrenoCercFrente), cercaLF: s(d.terrenoCercLateral),
         conservacaoEmp: s(d.empConservacao), controle: s(d.empControleAcesso), infraEmp: (V.infra_empreendimento || []).join(', '), ocupTerreno: (V.ocupacao_terreno || []).join(', '),
         nPredios: s(d.empNrPredios), totalUnidades: s(d.empTotalUnidades), padraoEmp: s(d.empPadrao),
-        areaTerreno: String(numBR(d.empArea) || ''), testada: String(numBR(d.empTestada) || '')
+        areaTerreno: terreno(d.empArea, 'emp_area', 'área do terreno do condomínio'), testada: terreno(d.empTestada, 'emp_testada', 'testada do terreno do condomínio')
       });
       if (/condom/i.test(s(d.insercao)) || s(d.empConservacao)) pend.push('Casa em condomínio: confira no formulário os dados do empreendimento (nº de prédios, total de unidades, padrão, área e testada do terreno).');
       pend.push('Lados do terreno: preencher na ficha.');
@@ -705,7 +729,7 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
         cercaFrente: s(d.empCercFrente), cercaLF: s(d.empCercLateral),
         conservacaoEmp: s(d.empConservacao), posicaoTerreno: s(d.empPosicao), cota: s(d.empCota),
         condominio: s(d.condominioValor), nPredios: s(d.empNrPredios), totalUnidades: s(d.empTotalUnidades), padraoEmp: s(d.empPadrao),
-        areaTerreno: String(numBR(d.empArea) || ''), testada: String(numBR(d.empTestada) || ''),
+        areaTerreno: terreno(d.empArea, 'emp_area', 'área do terreno do condomínio'), testada: terreno(d.empTestada, 'emp_testada', 'testada do terreno do condomínio'),
         ocupacaoTerreo: (V.ocupacao_terreo || []).join(', '), ocupTerreno: (V.ocupacao_terreno || []).join(', '), infraEmp: (V.infra_empreendimento || []).join(', '),
         // regra do Daniel (12/12/2026): o que não é atestado (pisos/paredes "Outros") vale também para a circulação e a cobertura
         pisoCirculacao: s(d.circulacaoPiso) || (/^outros/i.test(s(d.pisoSecas)) ? s(d.pisoSecas) : ''),
@@ -714,13 +738,14 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
       });
       const faltaEmp = [['nº de prédios', st.nPredios], ['total de unidades', st.totalUnidades], ['padrão do empreendimento', st.padraoEmp], ['área do terreno', st.areaTerreno], ['testada', st.testada], ['cercamento frente', st.cercaFrente], ['cercamento laterais/fundos', st.cercaLF]].filter(([, v]) => !v).map(([r]) => r);
       if (faltaEmp.length) pend.push('Empreendimento/terreno sem resposta no formulário de vistoria: ' + faltaEmp.join(', ') + '. Preencher no formulário (ou na ficha).');
-      if (priv == null) pend.push('Área privativa averbada: ' + (pay1 ? 'a leitura da matrícula pelos agentes não trouxe a área' : 'sem o payload da etapa 1') + ', ficou em branco.');
+      if (priv == null) pend.push('Área privativa averbada: ' + (pay1 ? 'a leitura da matrícula pelos agentes não trouxe a área' : 'sem o payload da etapa 1') + ', ficou em branco.' + (conf._areaConstruida ? ' Área construída nos documentos: ' + conf._areaConstruida + ' m².' : ''));
       if (!st.condominio) pend.push('Taxa de condomínio: sem valor no formulário de vistoria.');
       if (!st.fracao) pend.push('Fração ideal não encontrada nos documentos.');
     } else {
       st = montarLai(V, d, comuns, R, atividade, pend, conf, semReq);
     }
 
+    if (daMatricula.length) pend.push('Terreno em branco no formulário, preenchido pela matrícula (confira): ' + daMatricula.join('; ') + '.');
     if (ficha !== 'lai') {
       const q = {}; COMODOS_UNID.forEach(([k, n]) => { const v = int(d[k]); if (v > 0) q[n] = v; });
       st._divisaoInterna = { quantidades: q, outros: '' };
