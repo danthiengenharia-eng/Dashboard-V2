@@ -545,6 +545,11 @@
     const matCart = (mat.match(/Cart[óo]rio:\s*(\d+)/) || [])[1] || '';
     const matData = dataPy(p1('referenciaMatricula'));
     const hoje = new Date(); const hojeISO = isoData(hoje);
+    // regra do Daniel (14/12/2026): a data da matrícula é sempre conferida antes de emitir o laudo
+    const matLida = s(p1('referenciaMatricula'));
+    if (!matLida) pend.push('CONFIRA a data da matrícula: não foi lida no documento e ficou em branco na ficha.');
+    else if (!matData || isoData(matData) !== matLida.slice(0, 10).split('/').reverse().join('-') && isoData(matData) !== matLida.slice(0, 10) || matData > hoje || matData.getFullYear() < 1976) pend.push('CONFIRA a data da matrícula: "' + matLida + '" não é uma data possível.');
+    else pend.push('CONFIRA a data da matrícula: a ficha está com ' + ddmmaaaa(matData) + ', lida no documento' + ((hoje - matData) / 864e5 > 30 ? ' (mais de 30 dias)' : '') + '. Compare com a certidão e veja se o ano tem 4 dígitos.');
 
     // região: o que o agente de região sugeriu para o SIMIL (simil/saida/S<nº>/regiao_sugerida.json)
     const R = regiao || {};

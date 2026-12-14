@@ -112,6 +112,14 @@ main{padding:20px 24px 40px}
 .no.off{border-color:rgba(239,68,68,.35)}
 .rodape{margin-top:22px;color:var(--text-muted);font-size:11px;text-align:center}
 .oculto{display:none!important}
+.env-dia{font-weight:600;margin:18px 0 8px;color:var(--text-primary)}
+.env-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+#aba-enviadas{overflow-y:auto}
+.env-cab{font-size:16px;margin-bottom:12px}.env-sub{font-weight:600;margin:16px 0 6px}
+.env-dados{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0}.env-dados dt{color:var(--text-secondary)}.env-dados dd{margin:0;overflow-wrap:anywhere}
+.env-hist{list-style:none;margin:0;padding:0}.env-hist li{display:grid;grid-template-columns:120px 1fr;gap:12px;padding:6px 0;border-top:1px solid var(--glass-border)}
+.env-hist span,.env-hist small{color:var(--text-secondary)}.env-hist small{display:block;overflow-wrap:anywhere}
+.env-arq{margin-top:14px;color:var(--text-secondary);overflow-wrap:anywhere}.env-arq summary{cursor:pointer}.env-fim{text-align:right;margin-top:14px}
 
 /* decisão */
 .card.clicavel{cursor:pointer}.card.clicavel:hover{border-color:rgba(156,4,4,.5)}
@@ -428,6 +436,7 @@ if(h){h.insertBefore(GRAFITE.logo(30),h.firstChild);var b=GRAFITE.botao();var m=
   <div><div class="brand-name">Danthi</div><div class="brand-sub">Central</div></div>
   <div class="tabs">
     <div class="tab ativa" data-aba="fila">Fila de entrega</div>
+    <div class="tab" data-aba="enviadas">Enviadas</div>
     <div class="tab" data-aba="agentes">Agentes</div>
   </div>
   <div class="espaco"></div>
@@ -445,6 +454,14 @@ if(h){h.insertBefore(GRAFITE.logo(30),h.firstChild);var b=GRAFITE.botao();var m=
       <span class="leg">Ordem: vencimento, da mais atrasada para a mais nova. Barrinhas = vistoria · ficha · modelo · modelo na pasta · valores · decisão · relatórios SisDEA.</span>
     </div>
     <div class="quadro" id="quadro"></div>
+  </section>
+
+  <section id="aba-enviadas" class="oculto">
+    <div class="barra">
+      <input id="busca-env" placeholder="OS, endereço ou matrícula">
+      <span class="leg" id="leg-env"></span>
+    </div>
+    <div id="enviadas"></div>
   </section>
 
   <section id="aba-agentes" class="oculto">
@@ -467,9 +484,11 @@ const MARCOS = ['vistoria','ficha','modelo','entrega','valores','decisao','relat
 document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('ativa', x === t));
   $('#aba-fila').classList.toggle('oculto', t.dataset.aba !== 'fila');
+  $('#aba-enviadas').classList.toggle('oculto', t.dataset.aba !== 'enviadas');
   $('#aba-agentes').classList.toggle('oculto', t.dataset.aba !== 'agentes');
 });
 $('#busca').oninput = () => desenharFila();
+$('#busca-env').oninput = () => desenharEnviadas();
 $('#bt-maestro').onclick = async () => {
   $('#bt-maestro').disabled = true;
   if (REMOTO) {
@@ -544,6 +563,41 @@ function desenharFila(){
   document.querySelectorAll('.card.clicavel').forEach(c => c.onclick = () => c.dataset.modelo ? abrirModelo(c.dataset.os) : abrirDecisao(c.dataset.os));
 }
 
+// ---------------- OS enviadas, com o histórico (maestro/enviadas.py)
+const semAcento = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const diaHora = (iso, soDia) => { const d = new Date(iso); return d.toLocaleDateString('pt-BR') + (soDia ? '' : ' ' + d.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})); };
+function desenharEnviadas(){
+  const e = DADOS && DADOS.enviadas, alvo = $('#enviadas');
+  if (!e || !e.os) { alvo.innerHTML = '<div class="vazia">A lista das enviadas aparece na próxima atualização do quadro.</div>'; return; }
+  const q = semAcento($('#busca-env').value).trim();
+  const lista = e.os.filter(o => !q || semAcento([o.os, o.numero, o.endereco, o.matricula, o.atividade, o.tipologia].join(' ')).includes(q));
+  $('#leg-env').textContent = `${lista.length} OS concluídas nos últimos ${e.dias} dias. A data é a do PDF final do laudo. Toque em uma OS para ver o histórico.`;
+  const hoje = new Date().toDateString(), grupos = new Map();
+  lista.forEach(o => { const d = new Date(o.laudo_em), k = d.toDateString() === hoje ? 'Hoje' : d.toLocaleDateString('pt-BR'); grupos.set(k, [...(grupos.get(k) || []), o]); });
+  alvo.innerHTML = [...grupos].map(([dia, os]) => `<div class="env-dia">${esc(dia)} <span class="col-num">${os.length}</span></div><div class="env-lista">${os.map(o => `
+    <div class="card clicavel" data-env="${esc(o.os)}">
+      <div class="card-top"><span class="os">${esc(o.os)}</span>${o.contingencia ? '<span class="badge b-ok">contingência</span>' : ''}</div>
+      <div class="tipo">${esc([o.tipologia, o.atividade, o.vistoria_tipo].filter(Boolean).join(' · '))}</div>
+      <div class="val"><div class="val-c">${o.valor ? brl0(o.valor) : 'sem valor'}</div><div class="val-s">${esc(o.endereco)}</div></div>
+    </div>`).join('')}</div>`).join('') || '<div class="vazia">nenhuma OS encontrada</div>';
+  alvo.querySelectorAll('[data-env]').forEach(c => c.onclick = () => abrirEnviada(c.dataset.env));
+}
+function abrirEnviada(os_){
+  const o = DADOS.enviadas.os.find(x => x.os === os_); if (!o) return;
+  const dados = [['Número', o.numero], ['Endereço', o.endereco], ['Área', o.area], ['Matrícula', o.matricula], ['Prazo de entrega', o.prazo],
+    ['Valor', o.valor ? brl0(o.valor) : 'sem valor'], ['Mínimo e máximo', o.minimo && o.maximo ? brl0(o.minimo) + ' a ' + brl0(o.maximo) : ''],
+    ['Compra e venda', o.compra_venda ? brl0(o.compra_venda) : ''], ['Pasta', o.pasta]].filter(x => x[1]);
+  $('#modal').innerHTML = `<div class="env-cab"><b>${esc(o.os)}</b> ${esc([o.tipologia, o.atividade, o.vistoria_tipo].filter(Boolean).join(' · '))}${o.contingencia ? ' <span class="badge b-ok">contingência</span>' : ''}</div>
+    <dl class="env-dados">${dados.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    <div class="env-sub">Histórico</div>
+    <ol class="env-hist">${o.historico.map(h => `<li><span>${diaHora(h.quando, h.so_dia)}</span><div>${esc(h.texto)}${h.detalhe ? `<small>${esc(h.detalhe)}</small>` : ''}</div></li>`).join('')}</ol>
+    <details class="env-arq"><summary>Arquivos em 04 - Produtos (${o.arquivos.length})</summary>${o.arquivos.map(a => `<div>${esc(a)}</div>`).join('')}</details>
+    <div class="env-fim"><button class="btn" id="env-fechar">Fechar</button></div>`;
+  $('#fundo').style.display = 'flex'; $('#env-fechar').onclick = fecharEnviada; ENV = true;
+}
+let ENV = false;
+function fecharEnviada(){ $('#fundo').style.display = 'none'; ENV = false; }
+
 function no(n){
   const cls = n.tipo === 'futuro' ? 'futuro' : n.tipo === 'voce' ? 'voce' : (n.tipo === 'agente' && !n.online) ? 'off' : '';
   const det = [];
@@ -599,7 +653,7 @@ async function carregar(){
   try {
     const d = REMOTO ? await REMOTO.estado() : await (await fetch('/api/estado')).json();
     if (d.erro) throw new Error(d.erro);
-    DADOS = d; topo(); desenharFila(); desenharOrg();
+    DADOS = d; topo(); desenharFila(); desenharEnviadas(); desenharOrg();
   } catch (e) {
     const al = $('#alerta'); al.style.display = 'block';
     al.textContent = REMOTO ? 'Não consegui ler a Central no Drive. ' + e.message : 'A Central não respondeu. Abra o app Central Danthi de novo. (' + e.message + ')';
@@ -699,7 +753,7 @@ async function gravarDecisao(){
   } catch (e) { $('#ok-msg').textContent = ''; alert('Não gravado: ' + e.message); $('#bt-gravar').disabled = false; }
 }
 function fecharDecisao(){ $('#fundo').style.display = 'none'; DEC = null; }
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && DEC) fecharDecisao(); if (e.key === 'Escape' && MOD) fecharModelo(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && DEC) fecharDecisao(); if (e.key === 'Escape' && MOD) fecharModelo(); if (e.key === 'Escape' && ENV) fecharEnviada(); });
 
 // ---------------------------------------------------------------- modelo (só pela Central no dashboard: no Mac há o painel de modelos)
 let MOD = null;
