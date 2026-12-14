@@ -140,10 +140,14 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     c._fracaoConferir = frs.length && /CONFIRA/.test(frs[0].obs) ? frs[0].obs.trim() : '';
     const docs = [...md.matchAll(/\n## ([^\n]+?\.pdf) — ([^\n]+)/gi)].map(m => m[1]);
     c._docs = docs;
-    const at = md.match(/\| area_total_m2 \| ([^|]+) \|/);
-    c._areaTotal = at ? at[1].trim() : '';
-    const ac = md.match(/\| area_construida_m2 \| (\d[\d.,]*)\s*(?:m2|m²)? \|/i);
-    c._areaConstruida = ac ? ac[1] : '';
+    // área total: não vale quando é a do terreno ("perfazendo a área total de 480,00 m²" ao lado da área construída)
+    const doc = md.split(/\n(?=## )/), valor = (b, campo) => { const m = b.match(new RegExp('\\| ' + campo + ' \\| ([^|]+) \\|')); return m ? m[1].trim() : ''; };
+    const nArea = x => { const m = x.match(/^\d[\d.,]*/); return m ? nFr(m[0]) : NaN; };
+    const ehTerreno = b => { const a = nArea(valor(b, 'area_total_m2')); return nArea(valor(b, 'area_construida_m2')) > 0 && ['area_terreno_m2', 'area_terreno_privativo_m2'].some(k => nArea(valor(b, k)) === a); };
+    const comTotal = doc.find(b => valor(b, 'area_total_m2') && !ehTerreno(b));
+    c._areaTotal = comTotal ? valor(comTotal, 'area_total_m2') : '';
+    const constr = [...doc.filter(b => /^## .* — matricula/.test(b)), ...doc].map(b => valor(b, 'area_construida_m2').match(/^(\d[\d.,]*)\s*(?:m[s]?[2²])?$/i)).find(Boolean);
+    c._areaConstruida = constr ? constr[1] : '';
     return c;
   }
   function lerConvocacao(txt) {
@@ -745,6 +749,8 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
       st = montarLai(V, d, comuns, R, atividade, pend, conf, semReq);
     }
 
+    Object.keys(st).forEach(k => { if (typeof st[k] === 'string' && /^Outr[oa]s, Vide Inform\. Compl$/.test(st[k])) st[k] += '.'; });
+    if (ficha === 'isolada' && st.paredesMolhadas === 'Azulejo') { st.paredesMolhadas = ''; pend.push('Paredes molhadas: o formulário diz Azulejo, que não existe na lista da ficha de casa da Caixa. Escolha a opção na ficha.'); }
     if (daMatricula.length) pend.push('Terreno em branco no formulário, preenchido pela matrícula (confira): ' + daMatricula.join('; ') + '.');
     if (ficha !== 'lai') {
       const q = {}; COMODOS_UNID.forEach(([k, n]) => { const v = int(d[k]); if (v > 0) q[n] = v; });
