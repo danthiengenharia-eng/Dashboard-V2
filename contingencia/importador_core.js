@@ -22,7 +22,8 @@
   const fmtBR = (n, d = 2) => Number(n).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
   const titulo = t => s(t).toLowerCase().replace(/(^|[\s\/(-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/\b(De|Da|Do|Das|Dos|E)\b/g, w => w.toLowerCase());
 
-  function acharArquivo(arqs, re) { return Object.keys(arqs).find(p => re.test(p)); }
+  // prefere o arquivo com texto: os demais entram só pelo nome (conteúdo null), p. ex. o .txt original da convocação
+  function acharArquivo(arqs, re) { const ks = Object.keys(arqs).filter(p => re.test(p)); return ks.find(p => arqs[p] != null) || ks[0]; }
   function lerJson(arqs, re) { const p = acharArquivo(arqs, re); if (!p) return null; try { return JSON.parse(arqs[p]); } catch (e) { return null; } }
 
   // ---------- convocação / conferência ----------
@@ -47,7 +48,10 @@
     c._complemento = compl ? compl[1].trim() : '';
     const bloco = md.match(/\| bloco \| ([^|]+) \|/);
     c._bloco = bloco ? bloco[1].trim() : '';
-    const frs = [...md.matchAll(/\| fracao_ideal \| ([^|]+) \|[^|]*\|\s*([^|]*)\|/g)].map(m => ({ v: m[1].trim(), conf: m[2].trim() }))
+    const frs = [...md.matchAll(/\| fracao_ideal \| ([^|]+) \|[^|]*\|\s*([^|]*)\|/g)].map(m => {
+        const q = m[1].trim().match(/^(\d+)\s*\/\s*(\d+)(?![\d.,])/);   // "1/48 do respectivo terreno"
+        return { v: q && +q[2] ? String(+q[1] / +q[2]) : m[1].trim(), conf: m[2].trim() };
+      })
       .filter(x => { const t = x.v.replace(/%/, ''); const n = t.includes(',') ? parseFloat(t.replace(/\./g, '').replace(',', '.')) : parseFloat(t); return n > 0 && n < 1; });
     frs.sort((a, b) => (b.conf === 'alta') - (a.conf === 'alta'));
     c._fracao = frs.length ? frs[0].v : '';
@@ -170,6 +174,8 @@
     for (let i = 0; i < linhas.length; i++) if (nrm(linhas[i]).startsWith('equacao de regressao')) { r.equacao = linhas.slice(i + 1, i + 12).find(x => x) || null; break; }
     r.funcoes = {};
     linhas.forEach((l, i) => { const m = nrm(l).match(/^funcao estimativa\s*(?:\((\w+)\))?\s*:?$/); if (!m) return; const k = m[1] || 'unica'; const f = linhas.slice(i + 1, i + 12).find(x => x); if (f && !(k in r.funcoes)) r.funcoes[k] = f; });
+    // dependente inversa: o SisDEA junta as duas num título só ("EQUAÇÃO DE REGRESSÃO / FUNÇÃO ESTIMATIVA (moda, mediana e média)")
+    if (r.equacao && !Object.keys(r.funcoes).length && linhas.some(l => /^equacao de regressao\s*\/\s*funcao estimativa/.test(nrm(l)))) r.funcoes.unica = r.equacao;
     try {
       const i0 = linhas.findIndex(l => nrm(l).startsWith('tabela de fundamentacao'));
       if (i0 < 0) throw 0;
@@ -260,7 +266,7 @@
 
   // simil/modelos/preenchimento.adjudicado
   function adjudicado(arqs, V, cfg) {
-    const pc = Object.keys(arqs).filter(p => /^01[^/]*\/[^/]+\.txt$/i.test(p)).sort()[0];
+    const pc = Object.keys(arqs).filter(p => /^01[^/]*\/[^/]+\.txt$/i.test(p) && arqs[p]).sort()[0];
     let produto = '';
     if (pc && arqs[pc]) { const m = arqs[pc].match(/Produto[ .]*:\s*([^\r\n]+)/); produto = m ? m[1].replace(/\s+/g, ' ').trim() : ''; }
     if (PRODUTOS_ADJUDICADOS.some(x => produto.startsWith(x)) || nrm(produto).includes('adjudicad')) return ['sim', 'produto ' + produto + ' na convocação'];
@@ -414,7 +420,11 @@
     const idx = Object.fromEntries(alvo.map(x => [norm(x).replace(/s$/, ''), x]));
     return lista.map(e => { const k = norm(e).replace(/s$/, ''); return idx[k] || alvo.find(x => norm(x).replace(/s/g, '') === norm(e).replace(/s/g, '')) || e; });
   }
-  const COMODOS_UNID = [['quartos', 'Quarto(s)'], ['salas', 'Sala(s)'], ['cozinhas', 'Cozinha(s)'], ['banheirosSuite', 'Banheiro(s) Privativo(s)'], ['banheirosSociais', 'Banheiro(s) Social(ais)'], ['lavabos', 'Lavabo(s)'], ['areasServico', 'Área(s) de Serviço'], ['varandas', 'Sacada(s)/Varanda(s)']];
+  const COMODOS_UNID = [['quartos', 'Quarto(s)'], ['salas', 'Sala(s)'], ['cozinhas', 'Cozinha(s)'], ['banheirosSuite', 'Banheiro(s) Privativo(s)'], ['banheirosSociais', 'Banheiro(s) Social(ais)'], ['lavabos', 'Lavabo(s)'], ['areasServico', 'Área(s) de Serviço'], ['varandas', 'Sacada(s)/Varanda(s)'],
+    ['areaServicoDescoberta', 'Área(s) de Serviço Descoberta(s)'], ['banheiroEmpregada', 'Banheiro(s) Privativo(s) de Empregada'], ['banheiroServico', 'Banheiro(s) de Serviço'],
+    ['closet', 'Closet(s)'], ['copa', 'Copa(s)'], ['copaCozinhaConjugada', 'Copa(s)/Cozinha(s) Conjugada(s)'], ['cozinhaAServicoConjugada', 'Cozinha(s)/Área(s) de Serviço Conjugada(s)'],
+    ['cozinhaAmericana', 'Cozinha(s) Americana(s)'], ['despensaDeposito', 'Despensa(s)/Depósito(s)'], ['escritorio', 'Escritório(s)/Gabinete(s)'], ['hall', 'Hall(s)/Circulação'],
+    ['mezanino', 'Mezanino(s)'], ['quartoEmpregada', 'Quarto(s) de Empregada'], ['terraco', 'Terraço(s)']];
   const COMODOS_LAI = [['quartos', 'dvQuarto'], ['salas', 'dvSala'], ['cozinhas', 'dvCozinha'], ['banheirosSuite', 'dvBanhPriv'], ['banheirosSociais', 'dvBanhSocial'], ['lavabos', 'dvLavabo'], ['areasServico', 'dvAreaServ'], ['varandas', 'dvSacada']];
 
   // ---------- coordenadas pelas fotos (porte de modelos/preenchimento.gps_fotos dos agentes) ----------
@@ -599,7 +609,7 @@
         ter_unidade_cercamento: s(d.terrenoCercamento), ter_unidade_frente: s(d.terrenoCercFrente), ter_unidade_laterais: s(d.terrenoCercLateral), ter_unidade_vocacao: s(d.terrenoVocacao),
         posicaoTerreno: s(d.terrenoPosicao), cota: s(d.terrenoCota),
         cercamento: s(d.terrenoCercamento), cercaFrente: s(d.terrenoCercFrente), cercaLF: s(d.terrenoCercLateral),
-        conservacaoEmp: s(d.empConservacao), controle: s(d.empControleAcesso), infraEmp: (V.infra_empreendimento || []).join(', '),
+        conservacaoEmp: s(d.empConservacao), controle: s(d.empControleAcesso), infraEmp: (V.infra_empreendimento || []).join(', '), ocupTerreno: (V.ocupacao_terreno || []).join(', '),
         nPredios: s(d.empNrPredios), totalUnidades: s(d.empTotalUnidades), padraoEmp: s(d.empPadrao),
         areaTerreno: String(numBR(d.empArea) || ''), testada: String(numBR(d.empTestada) || '')
       });
@@ -613,7 +623,7 @@
         pavUnidade: s(d.pavimentosUnidade), cobertura: s(d.cobertura), paredes: s(d.paredesInternas),
         fracao: fracaoFmt(conf._fracao),
         avPriv: num(priv), avCom: num(comA),
-        vcLivre: s(d.vagasCobertasLivres), vdLivre: s(d.vagasDescobertasLivres),
+        vcLivre: s(d.vagasCobertasLivres), vdLivre: s(d.vagasDescobertasLivres), vcBloq: s(d.vagasCobertasBloqueadas), vdBloq: s(d.vagasDescobertasBloqueadas),
         implantacao: s(d.insercao), destinacao: s(d.predioDestinacao), pavPredio: s(d.predioPavimentos), subsolos: s(d.predioSubsolos), elevadores: s(d.predioElevadores),
         unidadesPredio: s(d.predioUnidades), conservacaoPredio: s(d.predioConservacao), idade: faixaIdade(d.idadeAparente).replace(/≤/g, '<='),
         fachada: s(d.fachadaPrincipal), demaisFachadas: s(d.fachadaDemais), esquadrias: s(d.esquadriasPrincipal), demaisEsquadrias: s(d.esquadriasDemais),
@@ -630,7 +640,7 @@
       });
       const faltaEmp = [['nº de prédios', st.nPredios], ['total de unidades', st.totalUnidades], ['padrão do empreendimento', st.padraoEmp], ['área do terreno', st.areaTerreno], ['testada', st.testada], ['cercamento frente', st.cercaFrente], ['cercamento laterais/fundos', st.cercaLF]].filter(([, v]) => !v).map(([r]) => r);
       if (faltaEmp.length) pend.push('Empreendimento/terreno sem resposta no formulário de vistoria: ' + faltaEmp.join(', ') + '. Preencher no formulário (ou na ficha).');
-      if (priv == null) pend.push('Área privativa averbada: sem o payload da etapa 1, ficou em branco.');
+      if (priv == null) pend.push('Área privativa averbada: ' + (pay1 ? 'a leitura da matrícula pelos agentes não trouxe a área' : 'sem o payload da etapa 1') + ', ficou em branco.');
       if (!st.condominio) pend.push('Taxa de condomínio: sem valor no formulário de vistoria.');
       if (!st.fracao) pend.push('Fração ideal não encontrada nos documentos.');
     } else {
