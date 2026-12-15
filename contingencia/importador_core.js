@@ -280,6 +280,20 @@
   const isoData = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 
   // simil/modelos/preenchimento.adjudicado
+  // Contrato Administração (adjudicado): siopi_dados.json / decisão; senão o SIOPI informa no texto da conferência
+  // e no nome dos documentos baixados (02). Devolve [contrato, origem]; origem vazia = veio do SIOPI/decisão.
+  function contratoAdm(arqs, dec) {
+    const sio = lerJson(arqs, /^siopi_dados\.json$/) || {};
+    const direto = s(sio.contrato_administracao || (dec || {}).contrato);
+    if (direto) return [direto, ''];
+    const mdC = s(arqs['simil_conferencia.md']);
+    const txt = (mdC.match(/contrato\s+(?:n[º°o]\.?\s*)?(\d{9,}-\d)\b/i) || [])[1] || '';
+    const nomes = Object.keys(arqs).map(k => (k.match(/^02[^/]*\/(\d{9,})_[A-Za-zÀ-ú]/) || [])[1]).filter(Boolean);
+    const doNome = nomes.length && nomes.every(n => n === nomes[0]) ? nomes[0] : '';
+    const contrato = txt && (!doNome || txt.startsWith(doNome)) ? txt : doNome;
+    return [contrato, contrato ? (txt ? 'da conferência' : 'do nome dos documentos do SIOPI') : ''];
+  }
+
   function adjudicado(arqs, V, cfg) {
     const pc = Object.keys(arqs).filter(p => /^01[^/]*\/[^/]+\.txt$/i.test(p) && arqs[p]).sort()[0];
     let produto = '';
@@ -380,17 +394,9 @@
     // campos "Outros" -> "<campo> : Não atestado": entra depois, em naoAtestados(), com os rótulos da ficha
     if (res.dados_projecao.length) blocos.push('Dados para a projeção de valores:\n\n' + res.dados_projecao.map(([l, v]) => `${l} = ${v}`).join('\n'));
     if (adj) {
-      const sio = lerJson(arqs, /^siopi_dados\.json$/) || {};
-      let contrato = s(sio.contrato_administracao || dec.contrato);
-      if (!contrato) {   // o SIOPI informa o contrato: está no nome dos documentos baixados (02) e no texto da conferência
-        const mdC = s(arqs['simil_conferencia.md']);
-        const txt = (mdC.match(/contrato\s+(?:n[º°o]\.?\s*)?(\d{9,}-\d)\b/i) || [])[1] || '';
-        const nomes = Object.keys(arqs).map(k => (k.match(/^02[^/]*\/(\d{9,})_[A-Za-zÀ-ú]/) || [])[1]).filter(Boolean);
-        const doNome = nomes.length && nomes.every(n => n === nomes[0]) ? nomes[0] : '';
-        contrato = txt && (!doNome || txt.startsWith(doNome)) ? txt : doNome;
-        if (contrato) conferir.push('Contrato Administração ' + contrato + ': lido ' + (txt ? 'da conferência' : 'do nome dos documentos do SIOPI') + ', confira o número');
-      }
-      if (contrato) blocos.push(fmt(TXT_H, { contrato }));
+      const [contrato, origem] = contratoAdm(arqs, dec);
+      if (contrato && origem) conferir.push('Contrato Administração ' + contrato + ': lido ' + origem + ', confira o número');
+      if (contrato) { campos.contrato = contrato; blocos.push(fmt(TXT_H, { contrato })); }   // vai também para "Número do contrato" no cabeçalho
       else { blocos.push(fmt(TXT_H, { contrato: '' }).replace(/[: ]+$/, '') + ':'); conferir.push('adjudicado sem o número do Contrato Administração (o SIOPI não trouxe): complete o texto'); }
     } else {
       const nome = s(dados.acompanhante), ini = s(dados.horaInicio), fim = s(dados.horaFim), dv = dataPy(dados.dataVistoria);
@@ -580,9 +586,17 @@
 
     const semReq = V.requisito_nao_atendido === false || V.requisito_nao_atendido === undefined || V.requisito_nao_atendido === null;
     const num = v => (v === undefined || v === null || v === '') ? '' : String(v);
+    // Número do contrato (cabeçalho): o mesmo Contrato Administração das informações complementares (adjudicado)
+    let contratoCab = s(c3.contrato);
+    if (!contratoCab && adj) {
+      const [ct, origem] = contratoAdm(arqs, D); contratoCab = ct;
+      if (ct && origem) pend.push('Contrato Administração ' + ct + ': lido ' + origem + ', confira o número');
+      else if (!ct) pend.push('Adjudicado sem o número do Contrato Administração: preencha "Número do contrato" no cabeçalho.');
+    }
     const comuns = {
       modeloNo: /\.\d{2}\.\d{2}\.\d{2}$/.test(s(V.os)) ? s(V.os) : s(V.os) + '.01', versao: '1', sigilo: '#INTERNO.CAIXA',
       unidadeDemandante: s(conv.demandante),
+      contrato: contratoCab,   // Número do contrato do cabeçalho = Contrato Administração
       uf, municipio, distrito: municipio, bairro, endereco, cep: cepFmt(p1('cep') || conf['CEP']), cadMunicipal: p1('cadastro') || conf._inscricao,
       finalidade, objetivo: p1('objetivoAvaliacao') || 'Valor de Compra e Venda', interessado,
       pressupostos: fatores,
