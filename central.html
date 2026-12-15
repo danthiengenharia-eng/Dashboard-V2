@@ -480,7 +480,7 @@ let DADOS = null, FILTRO = null;
 // aberta no app Central Danthi, fala direto com o servidor deste Mac. As telas e as contas são as mesmas.
 const REMOTO = (() => { try { return window.parent !== window && window.parent.CentralDrive ? window.parent.CentralDrive : null; } catch (e) { return null; } })();
 if (REMOTO) document.documentElement.classList.add('remoto');
-const QUEM = {vistoria:'você', ficha:'você', modelo:'agente de modelos + você', entrega:'você confere e entrega', valores:'motor (automático)', relatorios:'SisDEA: Resumo e Relatório oficiais', decisao:'você: valor adotado e desconto', bloqueada:'você: resolva o item em vermelho', pronta:'a Central vai preencher a ficha', preenchida:'você confere e conclui', manual:'fluxo próprio', laudo:'confira a planilha'};
+const QUEM = {vistoria:'você', ficha:'você', modelo:'agente de modelos + você', entrega:'você confere e entrega', valores:'motor (automático)', relatorios:'SisDEA: Resumo e Relatório oficiais', decisao:'você: valor adotado e desconto', pronta:'a Central vai preencher a ficha', preenchida:'você confere e conclui', manual:'fluxo próprio', laudo:'confira a planilha'};
 const MARCOS = ['vistoria','ficha','modelo','entrega','valores','decisao','relatorios'];
 
 document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
@@ -511,9 +511,10 @@ function prazoBadge(o){
   return `<span class="badge b-ok">${o.dias} d</span>`;
 }
 
+const semRotulo = t => t.replace(/^(Examinar o que o revisor aponta como impedimento: (\d+: )?|Resolver bloqueio ou PEPT da análise: )/, '');
 function fichaCaixa(o){
   const f = o.ficha_caixa; if (!f) return '';
-  const inteira = ['bloqueada', 'pronta', 'preenchida', 'laudo'].includes(o.coluna);      // antes disso a ficha sai com o que já existe
+  const inteira = ['pronta', 'preenchida', 'laudo'].includes(o.coluna);      // antes disso a ficha sai com o que já existe
   const q = diaHora(f.em), velha = f.estado === 'desatualizada';
   return `<div class="fc ${velha ? 'velha' : ''}"><b>${velha ? 'Ficha desatualizada' : f.estado === 'salva' ? 'Ficha salva por você' : inteira ? 'Ficha preenchida' : 'Ficha começada'}</b> ${q}
     ${velha ? `<div>${esc(f.motivo)}</div>` : f.conferir ? `<div>${f.conferir} ${f.conferir === 1 ? 'item' : 'itens'} a conferir</div>` : ''}</div>`;
@@ -523,6 +524,7 @@ function card(o){
   const passos = MARCOS.map(m => `<div class="passo ${o.marcos[m] ? 'f' : ''}" title="${m}"></div>`).join('');
   const itens = [
     ...o.bloqueios.map(t => `<div class="it r">${esc(t)}</div>`),
+    ...(o.revisar || []).map(t => `<div class="it a"><b>Ajustar na revisão do laudo:</b> ${esc(semRotulo(t))}</div>`),
     ...o.pendencias.slice(0, 3).map(t => `<div class="it a">${esc(t)}</div>`),
     ...(o.pendencias.length > 3 ? [`<div class="it a">e mais ${o.pendencias.length - 3}</div>`] : []),
     ...o.conferir.slice(0, 1).map(t => `<div class="it c">${esc(t)}</div>`),
@@ -544,7 +546,7 @@ function desenharFila(){
   if (!DADOS) return;
   const f = DADOS.fila, r = f.resumo, q = $('#busca').value.replace(/\D/g, '');
   const met = [
-    ['prontas', 'Prontas para o SIMIL', r.prontas, r.prontas_com_bloqueio ? `+${r.prontas_com_bloqueio} com bloqueio` : 'sem pendência para fechar'],
+    ['prontas', 'Prontas para o SIMIL', r.prontas, r.prontas_com_aviso ? `${r.prontas_com_aviso} com aviso para a revisão` : 'sem pendência para fechar'],
     ['relatorios', 'Modelo entregue', r.faltam_relatorios, 'falta decisão e/ou SisDEA'],
     ['bloqueio', 'Com bloqueio', r.com_bloqueio, 'PEPT, documento ou revisor'],
     ['atrasadas', 'Atrasadas', r.atrasadas, 'fora as em PEPT'],
@@ -555,7 +557,7 @@ function desenharFila(){
   document.querySelectorAll('.metric').forEach(m => m.onclick = () => { FILTRO = (m.dataset.f === 'todas' || FILTRO === m.dataset.f) ? null : m.dataset.f; desenharFila(); });
   const passa = o => {
     if (q && !o.os.includes(q)) return false;
-    if (FILTRO === 'prontas') return ['bloqueada', 'pronta', 'preenchida'].includes(o.coluna);
+    if (FILTRO === 'prontas') return ['pronta', 'preenchida'].includes(o.coluna);
     if (FILTRO === 'relatorios') return ['valores', 'decisao', 'relatorios'].includes(o.coluna);
     if (FILTRO === 'bloqueio') return o.bloqueios.length > 0;
     if (FILTRO === 'atrasadas') return (o.dias ?? 0) < 0 && !o.pept;
