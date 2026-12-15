@@ -5257,6 +5257,9 @@ async function gerarComprovante(){
 //  DRIVE
 // ═══════════════════════════════════════════════════════════
 function parseTxt(txt, r){
+  // Desde 09/12/2026 o agente de e-mail grava contato.json na raiz da OS, e a busca do Drive por "Telefone contato"
+  // passou a achar esse arquivo antes do .txt da convocação: o JSON vira o formato do .txt e segue a leitura normal.
+  { const s=String(txt||'').trim(); if(s.charAt(0)==='{'){ try{ const j=JSON.parse(s); if(j&&(j.nome||j.telefone)) txt='Nome do contato.: '+(j.nome||'')+'\r\nTelefone contato: '+(j.telefone||'')+'\r\n'; }catch(_){} } }
   let nome = null;
   let tel = null;
 
