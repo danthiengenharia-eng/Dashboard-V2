@@ -357,15 +357,18 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
   // Contrato Administração (adjudicado): siopi_dados.json / decisão; senão o SIOPI informa no texto da conferência
   // e no nome dos documentos baixados (02). Devolve [contrato, origem]; origem vazia = veio do SIOPI/decisão.
   function contratoAdm(arqs, dec) {
+    // regra do Daniel (15/12/2026): o contrato vem do SIOPI (siopi_dados.json, gravado pelo dashboard) e só vale
+    // completo, com o dígito (ex.: 844440660253-1); nunca gravar só o prefixo do nome dos arquivos.
+    const completo = v => { const x = s(v).replace(/\s+/g, ''); const m = x.match(/^(\d{9,})-(\d)$/) || x.match(/^(\d{12})(\d)$/); return m ? m[1] + '-' + m[2] : ''; };
     const sio = lerJson(arqs, /^siopi_dados\.json$/) || {};
-    const direto = s(sio.contrato_administracao || (dec || {}).contrato);
+    const direto = completo(sio.contrato_administracao) || completo((dec || {}).contrato);
     if (direto) return [direto, ''];
     const mdC = s(arqs['simil_conferencia.md']);
     const txt = (mdC.match(/contrato\s+(?:n[º°o]\.?\s*)?(\d{9,}-\d)\b/i) || [])[1] || '';
     const nomes = Object.keys(arqs).map(k => (k.match(/^02[^/]*\/(\d{9,})_[A-Za-zÀ-ú]/) || [])[1]).filter(Boolean);
     const doNome = nomes.length && nomes.every(n => n === nomes[0]) ? nomes[0] : '';
-    const contrato = txt && (!doNome || txt.startsWith(doNome)) ? txt : doNome;
-    return [contrato, contrato ? (txt ? 'da conferência' : 'do nome dos documentos do SIOPI') : ''];
+    if (txt && (!doNome || txt.startsWith(doNome))) return [txt, 'da conferência'];
+    return ['', '', doNome];   // 3º item: prefixo sem dígito, só para a pendência
   }
 
   function adjudicado(arqs, V, cfg) {
@@ -468,10 +471,11 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     // campos "Outros" -> "<campo> : Não atestado": entra depois, em naoAtestados(), com os rótulos da ficha
     if (res.dados_projecao.length) blocos.push('Dados para a projeção de valores:\n\n' + res.dados_projecao.map(([l, v]) => `${l} = ${v}`).join('\n'));
     if (adj) {
-      const [contrato, origem] = contratoAdm(arqs, dec);
+      const [contrato, origem, prefixo] = contratoAdm(arqs, dec);
+      if (!contrato && prefixo) conferir.push('Contrato Administração: só achei o prefixo ' + prefixo + ' (sem o dígito) nos documentos do SIOPI. Busque os complementos no SIOPI pelo dashboard ou complete à mão.');
       if (contrato && origem) conferir.push('Contrato Administração ' + contrato + ': lido ' + origem + ', confira o número');
       if (contrato) { campos.contrato = contrato; blocos.push(fmt(TXT_H, { contrato })); }   // vai também para "Número do contrato" no cabeçalho
-      else { blocos.push(fmt(TXT_H, { contrato: '' }).replace(/[: ]+$/, '') + ':'); conferir.push('adjudicado sem o número do Contrato Administração (o SIOPI não trouxe): complete o texto'); }
+      else { blocos.push(fmt(TXT_H, { contrato: '' }).replace(/[: ]+$/, '') + ':'); if (!prefixo) conferir.push('adjudicado sem o número do Contrato Administração (o SIOPI não trouxe): complete o texto'); }
     } else {
       const nome = s(dados.acompanhante), ini = s(dados.horaInicio), fim = s(dados.horaFim), dv = dataPy(dados.dataVistoria);
       if (nome && ini && fim && dv) {
@@ -663,9 +667,10 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     // Número do contrato (cabeçalho): o mesmo Contrato Administração das informações complementares (adjudicado)
     let contratoCab = s(c3.contrato);
     if (!contratoCab && adj) {
-      const [ct, origem] = contratoAdm(arqs, D); contratoCab = ct;
+      const [ct, origem, prefixo] = contratoAdm(arqs, D); contratoCab = ct;
+      if (!ct && prefixo) pend.push('Contrato Administração: só achei o prefixo ' + prefixo + ' (sem o dígito). Busque os complementos no SIOPI pelo dashboard ou complete "Número do contrato" à mão.');
       if (ct && origem) pend.push('Contrato Administração ' + ct + ': lido ' + origem + ', confira o número');
-      else if (!ct) pend.push('Adjudicado sem o número do Contrato Administração: preencha "Número do contrato" no cabeçalho.');
+      else if (!ct && !prefixo) pend.push('Adjudicado sem o número do Contrato Administração: preencha "Número do contrato" no cabeçalho.');
     }
     const comuns = {
       modeloNo: /\.\d{2}\.\d{2}\.\d{2}$/.test(s(V.os)) ? s(V.os) : s(V.os) + '.01', versao: '1', sigilo: '#INTERNO.CAIXA',
