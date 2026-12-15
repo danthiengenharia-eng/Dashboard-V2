@@ -480,7 +480,7 @@ let DADOS = null, FILTRO = null;
 // aberta no app Central Danthi, fala direto com o servidor deste Mac. As telas e as contas são as mesmas.
 const REMOTO = (() => { try { return window.parent !== window && window.parent.CentralDrive ? window.parent.CentralDrive : null; } catch (e) { return null; } })();
 if (REMOTO) document.documentElement.classList.add('remoto');
-const QUEM = {vistoria:'você', ficha:'você', modelo:'agente de modelos + você', entrega:'você confere e entrega', valores:'motor (automático)', relatorios:'SisDEA: Resumo e Relatório oficiais', decisao:'você: valor adotado e desconto', pronta:'a Central preenche a ficha', preenchida:'você confere e conclui', manual:'fluxo próprio', laudo:'confira a planilha'};
+const QUEM = {vistoria:'você', ficha:'você', modelo:'agente de modelos + você', entrega:'você confere e entrega', valores:'motor (automático)', relatorios:'SisDEA: Resumo e Relatório oficiais', decisao:'você: valor adotado e desconto', bloqueada:'você: resolva o item em vermelho', pronta:'a Central vai preencher a ficha', preenchida:'você confere e conclui', manual:'fluxo próprio', laudo:'confira a planilha'};
 const MARCOS = ['vistoria','ficha','modelo','entrega','valores','decisao','relatorios'];
 
 document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
@@ -513,7 +513,7 @@ function prazoBadge(o){
 
 function fichaCaixa(o){
   const f = o.ficha_caixa; if (!f) return '';
-  const inteira = ['pronta', 'preenchida', 'laudo'].includes(o.coluna);      // antes disso a ficha sai com o que já existe
+  const inteira = ['bloqueada', 'pronta', 'preenchida', 'laudo'].includes(o.coluna);      // antes disso a ficha sai com o que já existe
   const q = diaHora(f.em), velha = f.estado === 'desatualizada';
   return `<div class="fc ${velha ? 'velha' : ''}"><b>${velha ? 'Ficha desatualizada' : f.estado === 'salva' ? 'Ficha salva por você' : inteira ? 'Ficha preenchida' : 'Ficha começada'}</b> ${q}
     ${velha ? `<div>${esc(f.motivo)}</div>` : f.conferir ? `<div>${f.conferir} ${f.conferir === 1 ? 'item' : 'itens'} a conferir</div>` : ''}</div>`;
@@ -555,7 +555,7 @@ function desenharFila(){
   document.querySelectorAll('.metric').forEach(m => m.onclick = () => { FILTRO = (m.dataset.f === 'todas' || FILTRO === m.dataset.f) ? null : m.dataset.f; desenharFila(); });
   const passa = o => {
     if (q && !o.os.includes(q)) return false;
-    if (FILTRO === 'prontas') return o.coluna === 'pronta' || o.coluna === 'preenchida';
+    if (FILTRO === 'prontas') return ['bloqueada', 'pronta', 'preenchida'].includes(o.coluna);
     if (FILTRO === 'relatorios') return ['valores', 'decisao', 'relatorios'].includes(o.coluna);
     if (FILTRO === 'bloqueio') return o.bloqueios.length > 0;
     if (FILTRO === 'atrasadas') return (o.dias ?? 0) < 0 && !o.pept;
