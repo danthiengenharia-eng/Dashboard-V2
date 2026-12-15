@@ -292,6 +292,19 @@
     return ['indefinido', 'a convocação não traz o produto'];
   }
 
+  // pedido do Daniel (15/12/2026): a ficha calcula "Valor produto" = área x valor unitário e mostra em R$ com 2 casas;
+  // com o unitário arredondado a 2 casas o produto quase nunca bate com o valor de avaliação. O campo aceita mais casas
+  // decimais: usa o menor número de casas (2 a 10) com que área x unitário, formatado como a ficha formata, dá o valor.
+  function unitarioExato(valor, area) {
+    const fmt = x => Number(x || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const alvo = fmt(valor), base = valor / area;
+    for (let d = 2; d <= 10; d++) {
+      const u = Number(base.toFixed(d));
+      if (fmt(+area * u) === alvo) return u;
+    }
+    return Number(base.toFixed(10));
+  }
+
   // simil/etapa3.montar (só os campos; anexos não entram na ficha)
   function etapa3(arqs, V, pay1, dec, cfg) {
     const dados = V.dados || {};
@@ -328,7 +341,7 @@
     if (valor != null) {
       valor = parseFloat(valor);
       if (!(adm.min - 0.5 <= valor && valor <= adm.max + 0.5)) conferir.push(`valor adotado R$ ${br(valor)} FORA do intervalo admissível (R$ ${br(adm.min)} a R$ ${br(adm.max)})`);
-      campos.rsm2 = Math.round(valor / area * 100) / 100;
+      campos.rsm2 = unitarioExato(valor, area);
       campos.valor = valor;
       campos.extenso = extenso(valor);
     } else conferir.push(`valor de avaliação NÃO preenchido: a decisão de desconto é sua (estimativa central R$ ${br(med)}; admissível R$ ${br(adm.min_cheio)} a R$ ${br(adm.max_cheio)})`);
