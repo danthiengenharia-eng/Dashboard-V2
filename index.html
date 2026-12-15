@@ -4667,6 +4667,18 @@ async function enriquecerComSIOPI(){
       if(result.matricula)etapas.push(`🏷️ Matrícula: ${result.matricula}`);
       if(result.cartorio)etapas.push(`📜 Cartório: ${result.cartorio}`);
     }
+    // Contrato Administração (adjudicados 0174/0015): guarda o número lido no SIOPI em siopi_dados.json, na pasta
+    // da OS, para a ficha contingencial preencher "Número do contrato". Só grava o número completo, com dígito.
+    try{
+      const _ct=String(result.contrato_administracao||result.contrato||'').replace(/\s+/g,'');
+      const _m=_ct.match(/^(\d{9,})-(\d)$/)||_ct.match(/^(\d{12})(\d)$/);
+      if(_m&&COS){
+        const contrato=_m[1]+'-'+_m[2];
+        await gravarSiopiDados(COS,{contrato_administracao:contrato});
+        if(COS.item)atualizarDraftFicha(COS.item,{contratoAdministracao:contrato});
+        etapas.push(`📑 Contrato: ${contrato}`);
+      }
+    }catch(e){console.warn('[SIOPI] contrato não gravado:',e);etapas.push('⚠️ Contrato do SIOPI não gravado na pasta da OS');}
     // Compara tipo de construção do SIOPI com tipologia da OS — só sinaliza, não edita
     if(tipoSiopi){
       const TIP_OPTS=['Apartamento','Casa','Casa comercial','Obra Residencial','Terreno','Sala comercial','Loja','Gleba'];
@@ -7220,6 +7232,23 @@ async function acharPastaRaizOS(os){
   if(!mes)return null;
   const pasta=await acharPastaOS(mes.id,os);
   return pasta?pasta.id:null;
+}
+// siopi_dados.json na raiz da pasta da OS: mescla os campos novos com os que já existem (lido pela ficha contingencial)
+async function gravarSiopiDados(os,campos){
+  const pastaId=await acharPastaRaizOS(os);
+  if(!pastaId)throw new Error('pasta da OS não encontrada');
+  const lst=await gapi.client.drive.files.list({q:`'${pastaId}' in parents and name='siopi_dados.json' and trashed=false`,fields:'files(id)',supportsAllDrives:true,includeItemsFromAllDrives:true});
+  const atual=(lst.result.files||[])[0];
+  let dados={};
+  if(atual){
+    const r=await fetch('https://www.googleapis.com/drive/v3/files/'+atual.id+'?alt=media&supportsAllDrives=true',{headers:{Authorization:'Bearer '+TOKEN}});
+    if(r.ok){try{dados=await r.json();}catch(_){dados={};}}
+  }
+  Object.assign(dados,campos,{_atualizado:new Date().toISOString()});
+  if(!atual)return criarJsonNaPasta('siopi_dados.json',dados,pastaId);
+  const up=await fetch('https://www.googleapis.com/upload/drive/v3/files/'+atual.id+'?uploadType=media&supportsAllDrives=true',{method:'PATCH',headers:{Authorization:'Bearer '+TOKEN,'Content-Type':'application/json; charset=UTF-8'},body:JSON.stringify(dados,null,1)});
+  if(!up.ok)throw new Error(await up.text());
+  return up.json();
 }
 async function criarJsonNaPasta(nome,objeto,pastaId){
   const meta={name:nome,mimeType:'application/json',parents:[pastaId]};
