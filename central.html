@@ -76,6 +76,8 @@ main{padding:20px 24px 40px}
 .it.r{color:#fca5a5}.it.r::before{background:var(--err)}
 .it.a::before{background:var(--warn)}
 .it.c::before{background:var(--info)}
+.fc{margin-top:8px;padding:6px 9px;border-radius:8px;font-size:11.2px;line-height:1.4;border:1px solid rgba(34,197,94,.3);background:rgba(34,197,94,.08);color:var(--text-secondary)}.fc b{color:var(--text-primary);font-weight:600}
+.fc.velha{border-color:rgba(234,179,8,.4);background:rgba(234,179,8,.09)}
 .val{margin-top:7px;padding:7px 9px;border-radius:8px;background:rgba(255,255,255,.035);border:1px solid var(--mica-border)}
 .val-c{font-family:'JetBrains Mono',monospace;font-size:13px}
 .val-s{font-size:10.5px;color:var(--text-secondary);margin-top:2px}
@@ -478,7 +480,7 @@ let DADOS = null, FILTRO = null;
 // aberta no app Central Danthi, fala direto com o servidor deste Mac. As telas e as contas são as mesmas.
 const REMOTO = (() => { try { return window.parent !== window && window.parent.CentralDrive ? window.parent.CentralDrive : null; } catch (e) { return null; } })();
 if (REMOTO) document.documentElement.classList.add('remoto');
-const QUEM = {vistoria:'você', ficha:'você', modelo:'agente de modelos + você', entrega:'você confere e entrega', valores:'motor (automático)', relatorios:'SisDEA: Resumo e Relatório oficiais', decisao:'você: valor adotado e desconto', pronta:'agente do SIMIL (quando voltar)', manual:'fluxo próprio', laudo:'confira a planilha'};
+const QUEM = {vistoria:'você', ficha:'você', modelo:'agente de modelos + você', entrega:'você confere e entrega', valores:'motor (automático)', relatorios:'SisDEA: Resumo e Relatório oficiais', decisao:'você: valor adotado e desconto', pronta:'a Central preenche a ficha', preenchida:'você confere e conclui', manual:'fluxo próprio', laudo:'confira a planilha'};
 const MARCOS = ['vistoria','ficha','modelo','entrega','valores','decisao','relatorios'];
 
 document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
@@ -509,6 +511,14 @@ function prazoBadge(o){
   return `<span class="badge b-ok">${o.dias} d</span>`;
 }
 
+function fichaCaixa(o){
+  const f = o.ficha_caixa; if (!f) return '';
+  const inteira = ['pronta', 'preenchida', 'laudo'].includes(o.coluna);      // antes disso a ficha sai com o que já existe
+  const q = diaHora(f.em), velha = f.estado === 'desatualizada';
+  return `<div class="fc ${velha ? 'velha' : ''}"><b>${velha ? 'Ficha desatualizada' : f.estado === 'salva' ? 'Ficha salva por você' : inteira ? 'Ficha preenchida' : 'Ficha começada'}</b> ${q}
+    ${velha ? `<div>${esc(f.motivo)}</div>` : f.conferir ? `<div>${f.conferir} ${f.conferir === 1 ? 'item' : 'itens'} a conferir</div>` : ''}</div>`;
+}
+
 function card(o){
   const passos = MARCOS.map(m => `<div class="passo ${o.marcos[m] ? 'f' : ''}" title="${m}"></div>`).join('');
   const itens = [
@@ -527,7 +537,7 @@ function card(o){
     <div class="card-top"><span class="os">${esc(o.os)}</span>${prazoBadge(o)}</div>
     <div class="tipo">${esc(o.tipologia || '')} · ${esc(o.atividade || '')}${o.vistoria_tipo ? ' · ' + esc(o.vistoria_tipo) : ''}</div>
     ${o.coluna === 'manual' || o.coluna === 'laudo' ? '' : `<div class="passos">${passos}</div>`}
-    ${v}<div class="itens">${itens}</div></div>`;
+    ${v}${fichaCaixa(o)}<div class="itens">${itens}</div></div>`;
 }
 
 function desenharFila(){
@@ -545,7 +555,7 @@ function desenharFila(){
   document.querySelectorAll('.metric').forEach(m => m.onclick = () => { FILTRO = (m.dataset.f === 'todas' || FILTRO === m.dataset.f) ? null : m.dataset.f; desenharFila(); });
   const passa = o => {
     if (q && !o.os.includes(q)) return false;
-    if (FILTRO === 'prontas') return o.coluna === 'pronta';
+    if (FILTRO === 'prontas') return o.coluna === 'pronta' || o.coluna === 'preenchida';
     if (FILTRO === 'relatorios') return ['valores', 'decisao', 'relatorios'].includes(o.coluna);
     if (FILTRO === 'bloqueio') return o.bloqueios.length > 0;
     if (FILTRO === 'atrasadas') return (o.dias ?? 0) < 0 && !o.pept;
@@ -555,7 +565,7 @@ function desenharFila(){
   $('#quadro').innerHTML = f.colunas.map(c => {
     const lista = f.os.filter(o => o.coluna === c.chave && passa(o));
     if (!lista.length) return '';                    // só as colunas que têm OS: todas cabem na janela (09/12/2026)
-    return `<div class="coluna ${c.chave === 'pronta' ? 'destaque' : ''}">
+    return `<div class="coluna ${c.chave === 'preenchida' ? 'destaque' : ''}">
       <div class="col-cab"><span class="col-nome">${esc(c.rotulo)}</span><span class="col-num">${lista.length}</span></div>
       <div class="col-quem">${esc(QUEM[c.chave] || '')}</div>
       <div class="col-corpo">${lista.map(card).join('') || '<div class="vazia">nenhuma</div>'}</div></div>`;
