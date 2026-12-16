@@ -2141,15 +2141,15 @@ body.light-mode #auth-faixa{background:rgba(255,255,255,.94);color:#1c1c1e;borde
     <div class="ds" id="d-contato-sec" style="display:none"><h3>Contato</h3><div id="d-contato-body"></div></div>
     
     <div class="ds"><h3>Alterar status</h3><div class="stbtns">
-      <button class="stbtn" style="background:#298d17" onclick="updSt('OS Concluída')">Concluída</button>
-      <button class="stbtn" style="background:#97a5b2" onclick="updSt('Sem vistoria - não agendado')">S/ vist. - não agend.</button>
-      <button class="stbtn" style="background:#1233e6" onclick="updSt('Sem vistoria - agendado')">S/ vist. - agendado</button>
-      <button class="stbtn" style="background:#f9c805" onclick="updSt('OS Vistoriada')">Vistoriada</button>
-      <button class="stbtn" style="background:#8959ff" onclick="updSt('OS não Vistoriada com PEPT')">S/ vist. c/ PEPT</button>
-      <button class="stbtn" style="background:#ff5a04" onclick="updSt('OS Vistoriada com PEPT')">Vist. c/ PEPT</button>
-      <button class="stbtn" style="background:#ff00c5" onclick="updSt('OS em Revisão')">Em revisão</button>
-      <button class="stbtn" style="background:#09ffde" onclick="updSt('Aguardando retorno Atender Habitação')" title="Aguardando retorno Atender Habitação">Atender Habitação</button>
-      <button class="stbtn" style="background:#b3152f" onclick="updSt('OS Cancelada')">Cancelada</button>
+      <button class="stbtn" style="background:#1f930c" onclick="updSt('OS Concluída')">Concluída</button>
+      <button class="stbtn" style="background:#ffffff" onclick="updSt('Sem vistoria - não agendado')">S/ vist. - não agend.</button>
+      <button class="stbtn" style="background:#1727cc" onclick="updSt('Sem vistoria - agendado')">S/ vist. - agendado</button>
+      <button class="stbtn" style="background:#e6cc00" onclick="updSt('OS Vistoriada')">Vistoriada</button>
+      <button class="stbtn" style="background:#1a8fd2" onclick="updSt('OS não Vistoriada com PEPT')">S/ vist. c/ PEPT</button>
+      <button class="stbtn" style="background:#fb5f08" onclick="updSt('OS Vistoriada com PEPT')">Vist. c/ PEPT</button>
+      <button class="stbtn" style="background:#dd12ae" onclick="updSt('OS em Revisão')">Em revisão</button>
+      <button class="stbtn" style="background:#d09eff" onclick="updSt('Aguardando retorno Atender Habitação')" title="Aguardando retorno Atender Habitação">Atender Habitação</button>
+      <button class="stbtn" style="background:#9a0f12" onclick="updSt('OS Cancelada')">Cancelada</button>
     </div></div>
     <div class="ds" id="d-analise-sec"><h3>Análise documental</h3><div id="d-analise"></div></div>
     <div class="ds" id="d-pept-sec"><h3>PEPT e prazo</h3><div id="d-pept"></div></div>
@@ -2526,7 +2526,7 @@ let PDF_BASE_ID='';
 let CONFIG_USER={emp:'',resp:'',crea:'',tel:'',logo:'',msg_av:'',msg_med:'',msg_ini:'',txt_name_tpl:'convocacao.txt',txt_folder_dest:'root',visionKey:''};
 
 // Cor de cada status: a mesma da lista --st no CSS ('Cores dos status')
-const STCFG={'OS Concluída':{cls:'st-concluida',bg:'#298d17',lbl:'Concluída'},'OS Cancelada':{cls:'st-cancelada',bg:'#b3152f',lbl:'Cancelada'},'OS em Andamento sem vistoria':{cls:'st-semvist',bg:'#4b5563',lbl:'Sem vistoria'},'Sem vistoria - não agendado':{cls:'st-semvist-nao-agend',bg:'#97a5b2',lbl:'S/ vist. - não agend.'},'Sem vistoria - agendado':{cls:'st-semvist-agend',bg:'#1233e6',lbl:'S/ vist. - agendado'},'OS não Vistoriada com PEPT':{cls:'st-pept-n',bg:'#8959ff',lbl:'S/ vist. c/ PEPT'},'OS Vistoriada com PEPT':{cls:'st-pept-v',bg:'#ff5a04',lbl:'Vist. c/ PEPT'},'OS Vistoriada':{cls:'st-vistoriada',bg:'#f9c805',lbl:'Vistoriada'},'Aguardando retorno Atender Habitação':{cls:'st-atender',bg:'#09ffde',lbl:'Atender Habitação'},'OS em Revisão':{cls:'st-revisao',bg:'#ff00c5',lbl:'Em revisão'},'OS em Andamento':{cls:'st-andamento',bg:'#8b5a2b',lbl:'Em andamento'}};
+const STCFG={'OS Concluída':{cls:'st-concluida',bg:'#1f930c',lbl:'Concluída'},'OS Cancelada':{cls:'st-cancelada',bg:'#9a0f12',lbl:'Cancelada'},'OS em Andamento sem vistoria':{cls:'st-semvist',bg:'#4b5563',lbl:'Sem vistoria'},'Sem vistoria - não agendado':{cls:'st-semvist-nao-agend',bg:'#ffffff',lbl:'S/ vist. - não agend.'},'Sem vistoria - agendado':{cls:'st-semvist-agend',bg:'#1727cc',lbl:'S/ vist. - agendado'},'OS não Vistoriada com PEPT':{cls:'st-pept-n',bg:'#1a8fd2',lbl:'S/ vist. c/ PEPT'},'OS Vistoriada com PEPT':{cls:'st-pept-v',bg:'#fb5f08',lbl:'Vist. c/ PEPT'},'OS Vistoriada':{cls:'st-vistoriada',bg:'#e6cc00',lbl:'Vistoriada'},'Aguardando retorno Atender Habitação':{cls:'st-atender',bg:'#d09eff',lbl:'Atender Habitação'},'OS em Revisão':{cls:'st-revisao',bg:'#dd12ae',lbl:'Em revisão'},'OS em Andamento':{cls:'st-andamento',bg:'#8b5a2b',lbl:'Em andamento'}};
 let CALENDAR_FILTERS={};
 Object.keys(STCFG).forEach(st=>{CALENDAR_FILTERS[st]=!['OS Concluída','OS Cancelada'].includes(st);});
 let POLO_CORES={};
@@ -3109,7 +3109,7 @@ function _campoToCol(campo){
   const idx=C[campo]!=null?C[campo]:_COL_DEFAULTS[campo];
   return idx!=null?_idxToColLetter(idx):null;
 }
-function stCfg(r){if(r.rev)return{cls:'st-revisao',bg:'#ff00c5',lbl:'Em revisão'};return STCFG[r.st]||{cls:'',bg:'#475569',lbl:r.st||'—'};}
+function stCfg(r){if(r.rev)return{cls:'st-revisao',bg:'#dd12ae',lbl:'Em revisão'};return STCFG[r.st]||{cls:'',bg:'#475569',lbl:r.st||'—'};}
 function badge(r){const c=stCfg(r);return`<span class="badge ${c.cls}">${c.lbl}</span>`;}
 function rsm2(r){const a=parseFloat((r.area||'').replace(/[^\d,]/g,'').replace(',','.'));if(!a||a<=0||!r.va||r.va<=0)return'—';return'R$ '+(r.va/a).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
 // Formata área: inteiro -> "100 m²", decimal -> "57,04 m²"
@@ -12834,17 +12834,22 @@ html:not(.vg) .vg-busca{display:none}
 .vg-outros summary::after{content:" ▸"}
 .vg-outros[open] summary::after{content:" ▾"}
 /* ── Cores dos status: tons bem separados para reconhecer de relance ── */
-html.vg .st-concluida{--st:#298d17}
-html.vg .st-cancelada{--st:#b3152f}
+html.vg .st-concluida{--st:#1f930c}
+html.vg .st-cancelada{--st:#9a0f12}
 html.vg .st-semvist{--st:#4b5563}
-html.vg .st-semvist-nao-agend{--st:#97a5b2}
-html.vg .st-semvist-agend{--st:#1233e6}
-html.vg .st-pept-n{--st:#8959ff}
-html.vg .st-pept-v{--st:#ff5a04}
-html.vg .st-vistoriada{--st:#f9c805}
-html.vg .st-revisao{--st:#ff00c5}
+html.vg .st-semvist-nao-agend{--st:#ffffff}
+html.vg .st-semvist-agend{--st:#1727cc}
+html.vg .st-pept-n{--st:#1a8fd2}
+html.vg .st-pept-v{--st:#fb5f08}
+html.vg .st-vistoriada{--st:#e6cc00}
+html.vg .st-revisao{--st:#dd12ae}
 html.vg .st-andamento{--st:#8b5a2b}
-html.vg .st-atender{--st:#09ffde}
+html.vg .st-atender{--st:#d09eff}
+/* branco (não agendado) precisa de contorno para aparecer no tema claro */
+.vg-dot,.sf-popover label span span{box-shadow:0 0 0 1px rgba(128,128,140,.55)}
+html.vg body.light-mode tbody tr.st-semvist-nao-agend:not(.os-card-row)>td:first-child{box-shadow:inset 4px 0 0 #b4bac4 !important}
+html.vg body.light-mode .st-semvist-nao-agend .os-card-rail{background:#b4bac4 !important}
+html.vg body.light-mode .cal-ev.st-semvist-nao-agend,html.vg body.light-mode .cal-dia-ev.st-semvist-nao-agend{border-left-color:#b4bac4 !important;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
 /* etiqueta, calendário e linha saem todos de --st (para mudar uma cor: aqui e no STCFG) */
 html.vg body .badge[class*="st-"]{background:color-mix(in srgb,var(--st) 34%,#141418) !important;border:1px solid color-mix(in srgb,var(--st) 75%,#fff) !important;color:color-mix(in srgb,var(--st) 30%,#fff) !important}
 html.vg body.light-mode .badge[class*="st-"]{background:color-mix(in srgb,var(--st) 30%,#fff) !important;border:1px solid color-mix(in srgb,var(--st) 80%,#000) !important;color:color-mix(in srgb,var(--st) 32%,#000) !important}
