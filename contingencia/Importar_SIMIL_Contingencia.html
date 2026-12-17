@@ -206,7 +206,7 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
       const w = m[1];
       if (w === 'par' || w === 'line' || w === 'row' || w === 'cell') out.push('\n');
       else if (w === 'tab') out.push('\t');
-      else if (w === 'u') { const v = parseInt(m[2], 10); out.push(String.fromCharCode(v < 0 ? v + 65536 : v)); i += src[i] === '\\' && src[i + 1] === "'" ? 4 : 1; } // caractere substituto: \'xx conta como um só
+      else if (w === 'u') { const v = parseInt(m[2], 10); out.push(String.fromCharCode(v < 0 ? v + 65536 : v)); while (src[i] === '\r' || src[i] === '\n') i++; i += src[i] === '\\' && src[i + 1] === "'" ? 4 : 1; } // caractere substituto: \'xx conta como um só
     }
     return out.join('');
   }
@@ -533,7 +533,9 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     ['closet', 'Closet(s)'], ['copa', 'Copa(s)'], ['copaCozinhaConjugada', 'Copa(s)/Cozinha(s) Conjugada(s)'], ['cozinhaAServicoConjugada', 'Cozinha(s)/Área(s) de Serviço Conjugada(s)'],
     ['cozinhaAmericana', 'Cozinha(s) Americana(s)'], ['despensaDeposito', 'Despensa(s)/Depósito(s)'], ['escritorio', 'Escritório(s)/Gabinete(s)'], ['hall', 'Hall(s)/Circulação'],
     ['mezanino', 'Mezanino(s)'], ['quartoEmpregada', 'Quarto(s) de Empregada'], ['terraco', 'Terraço(s)']];
-  const COMODOS_LAI = [['quartos', 'dvQuarto'], ['salas', 'dvSala'], ['cozinhas', 'dvCozinha'], ['banheirosSuite', 'dvBanhPriv'], ['banheirosSociais', 'dvBanhSocial'], ['lavabos', 'dvLavabo'], ['areasServico', 'dvAreaServ'], ['varandas', 'dvSacada']];
+  const COMODOS_LAI = [['quartos', 'dvQuarto'], ['salas', 'dvSala'], ['cozinhas', 'dvCozinha'], ['banheirosSuite', 'dvBanhPriv'], ['banheirosSociais', 'dvBanhSocial'], ['lavabos', 'dvLavabo'], ['areasServico', 'dvAreaServ'], ['varandas', 'dvSacada'],
+    ['areaServicoDescoberta', 'dvAreaServDesc'], ['banheiroEmpregada', 'dvBanhEmpreg'], ['banheiroServico', 'dvBanhServ'], ['closet', 'dvCloset'], ['copa', 'dvCopa'], ['copaCozinhaConjugada', 'dvCopaCoz'], ['cozinhaAServicoConjugada', 'dvCozAServ'],
+    ['cozinhaAmericana', 'dvCozAmer'], ['despensaDeposito', 'dvDespensa'], ['escritorio', 'dvEscritorio'], ['hall', 'dvHall'], ['mezanino', 'dvMezanino'], ['quartoEmpregada', 'dvQuartoEmpreg'], ['terraco', 'dvTerraco']];
 
   // ---------- coordenadas pelas fotos (porte de modelos/preenchimento.gps_fotos dos agentes) ----------
   function gpsDoJpeg(buf) {
@@ -587,7 +589,8 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     const pay1 = lerJson(arqs, /(^|\/)payload_etapa1_[^/]*\.json$/) || pacote.payload_etapa1 || null;
     const regiao = lerJson(arqs, /(^|\/)regiao_sugerida\.json$/) || pacote.regiao_sugerida || null;
     const coord = Array.isArray(pacote.coordenadas) && pacote.coordenadas.length === 2 ? pacote.coordenadas.map(Number) : null;
-    return { pay1, regiao, coord };
+    const pci = pacote.pci && typeof pacote.pci === 'object' ? pacote.pci : null;
+    return { pay1, regiao, coord, pci };
   }
 
   function montarProjeto(arqs, cfg) {
@@ -595,11 +598,11 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     const pend = [];
     const V = lerJson(arqs, /(^|\/)simil_vistoria\.json$/);
     if (!V || !V.dados) throw new Error('Não encontrei o simil_vistoria.json nesta pasta. Preencha a vistoria no dashboard primeiro.');
-    const D = lerJson(arqs, /^simil_decisao\.json$/) || {};
+    let D = lerJson(arqs, /^simil_decisao\.json$/) || {};
     const conf = lerConferencia(arqs[acharArquivo(arqs, /(^|\/)simil_conferencia\.md$/)] || '');
     const convTxt = arqs[acharArquivo(arqs, /^01[^/]*\/[^/]+\.txt$/i)] || '';
     const conv = lerConvocacao(convTxt);
-    const { pay1, regiao, coord } = lerAgentes(arqs);
+    const { pay1, regiao, coord, pci } = lerAgentes(arqs);
     const p1 = id => campo1(pay1, id);
     const d = V.dados;
 
@@ -611,10 +614,20 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     else { ficha = 'isolada'; pend.push(`Tipologia "${s(V.tipologia)}" não reconhecida: usei a ficha de Unidade Isolada.`); }
 
     // etapa 3 (valores, graus, equação, informações complementares): regras de simil/etapa3.py
-    const e3 = etapa3(arqs, V, pay1, D, cfg);
+    // B438: dois modelos na mesma ficha. O imóvel pronto (_Casa) segue o caminho de sempre; o terreno entra em montarLai.
+    const doisModelos = atividade === 'B438';
+    let e3T = null;
+    if (doisModelos) {
+      D = lerJson(arqs, /^simil_decisao_Casa\.json$/) || {};
+      const DT = lerJson(arqs, /^simil_decisao_Terreno\.json$/) || {};
+      e3T = etapa3(arquivosDoModelo(arqs, 'Terreno'), V, pay1, DT, cfg);
+      e3T.conferir.forEach(x => pend.push('Terreno: ' + x));
+      if (!Object.keys(DT).length) pend.push('Terreno: falta a sua decisão de valor na Central; o valor ficou em branco.');
+    }
+    const e3 = etapa3(doisModelos ? arquivosDoModelo(arqs, 'Casa') : arqs, V, pay1, D, cfg);
     const c3 = e3.campos;
-    e3.conferir.forEach(x => pend.push(x));
-    if (!Object.keys(D).length && !e3.semResumo) pend.push('Sem simil_decisao.json: o valor adotado é decisão sua na Central; valor, mínimo e máximo ficaram em branco.');
+    e3.conferir.forEach(x => pend.push(doisModelos ? 'Imóvel pronto: ' + x : x));
+    if (!Object.keys(D).length && !e3.semResumo) pend.push((doisModelos ? 'Imóvel pronto: s' : 'S') + 'em simil_decisao' + (doisModelos ? '_Casa' : '') + '.json: o valor adotado é decisão sua na Central; valor, mínimo e máximo ficaram em branco.');
     const adj = e3.adj != null ? e3.adj : adjudicado(arqs, V, cfg)[0] === 'sim';
 
     // etapa 1 (regras de simil/mapear_simil.py): vem do payload da etapa 1, ou da mesma regra pelo tipo de vistoria
@@ -778,10 +791,10 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
       if (!st.condominio) pend.push('Taxa de condomínio: sem valor no formulário de vistoria.');
       if (!st.fracao) pend.push('Fração ideal não encontrada nos documentos.');
     } else {
-      st = montarLai(V, d, comuns, R, atividade, pend, conf, semReq);
+      st = montarLai(V, d, comuns, R, atividade, pend, conf, semReq, { pci, p1, terreno, e3T, blocosP: e3.info.blocos });
     }
 
-    Object.keys(st).forEach(k => { if (typeof st[k] === 'string' && /^Outr[oa]s, Vide Inform\. Compl$/.test(st[k])) st[k] += '.'; });
+    if (ficha !== 'lai') Object.keys(st).forEach(k => { if (typeof st[k] === 'string' && /^Outr[oa]s, Vide Inform\. Compl$/.test(st[k])) st[k] += '.'; });
     if (ficha === 'isolada' && st.paredesMolhadas === 'Azulejo') { st.paredesMolhadas = ''; pend.push('Paredes molhadas: o formulário diz Azulejo, que não existe na lista da ficha de casa da Caixa. Escolha a opção na ficha.'); }
     if (daMatricula.length) pend.push('Terreno em branco no formulário, preenchido pela matrícula (confira): ' + daMatricula.join('; ') + '.');
     if (ficha !== 'lai') {
@@ -840,48 +853,205 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     return out;
   }
 
-  function montarLai(V, d, comuns, R, atividade, pend, conf, semReqLai) {
+  // Opções da LAI, literais de LAI_ConstrIndiv_contigencia.html (tests/lai_teste.py, no projeto dos agentes, compara as duas)
+  const OPC_LAI = {};
+  [
+    ["finalidade", ["Aquisição de terreno e construção", "Construção em terreno próprio"]],
+    ["destinacao", ["Residencial", "Comercial/Industrial", "Misto", "Outro"]],
+    ["categoria", ["Casa", "Village", "Shopping", "Galpão", "Galpão Industrial", "Loja Prédio", "Prédio", "Loja Galpão", "Outros Vide Inform. Complem"]],
+    ["datum", ["SIRGAS 2000", "WGS 84", "SAD 69"]],
+    ["tipoVistoria", ["Interna e Externa", "Somente Externa", "Não realizada", "Somente Terreno", "Outros"]],
+    ["usosLogradouro", ["Residencial Unifamiliar", "Residencial Multifamiliar", "Comercial", "Industrial", "Institucional", "Outros Vide Inform. Complem"]],
+    ["infraUrbana", ["Esgoto Sanitário", "Energia Elétrica", "Água Potável", "Telefone", "Pavimentação", "Esgoto Pluvial", "Gás Canalizado", "Iluminação Pública"]],
+    ["servicos", ["Coleta de Lixo", "Transporte Coletivo", "Comércio", "Rede Bancária", "Educação", "Saúde", "Segurança", "Outros Vide Inform. Complem"]],
+    ["padraoRegiao padraoAcab", ["Alto (superior, luxo)", "Alto (por predominância)", "Normal (c/ aspectos de alto)", "Normal (forte predominância)", "Normal (c/ aspectos de baixo)", "Baixo", "Mínimo"]],
+    ["influVal", ["Sem Destaque", "Shopping", "Comércio", "Orla", "Estação de Metrô/Trem", "Indústria", "Parques", "Clubes", "Empreendimentos", "Outros Vide Inform. Complem"]],
+    ["influDes", ["Sem Destaque", "Área de Desmoronamento", "Aterro/Lixão", "Estação de Tratamento de Esgoto", "Subhabitação", "Torre Telefonia ou Energia", "Empreendimento", "Indústria", "Área Inundável", "Presídios", "Feira Livre", "Outros Vide Inform. Complem"]],
+    ["viaAcesso", ["Arterial ou Principal", "Coletora ou Secundária", "Local", "Rodovia", "Vicinal", "Outros Vide Inform. Complem"]],
+    ["contextoUrbano", ["Região Central", "Região não Central", "Ocupação Periférica/Suburbana", "Não Inserido na Malha", "Outros Vide Inform. Complem"]],
+    ["paredes", ["Alvenaria", "Gesso", "Madeira", "Concreto", "Aço", "Outros"]],
+    ["montagemParedes", ["Pré-Moldada no canteiro", "Pré-fabricada industrializada", "Executada in loco"]],
+    ["regime", ["Autoconstrução", "Administração", "Empreitada Global", "Mutirão", "Outros Vide Inform. Complem"]],
+    ["optSelo", ["Sim", "Não", "Não se aplica"]],
+    ["sistema", ["Convencional", "Não convencional", "Inovador"]],
+    ["parEstrut formasInc obrasPre orcAprov", ["Sim", "Não"]],
+    ["tipoFormas", ["Madeira", "EPS", "Aço", "Alumínio"]],
+    ["pisosSecos pisosMolhados paredesMolhadas", ["Outros Vide Inform. Complem", "Cimentado", "Cerâmica Comercial", "São Tomé", "Emborrachado", "Granita", "Formicado", "Porcelanato 2ª", "Flutuante", "Granito/Mármore 2ª", "Cerâmica Extra", "Ardósia", "Vinílico", "Madeira", "Granito/Mármore 1ª", "Porcelanato 1ª"]],
+    ["orientacao vista", ["Favorável", "Desfavorável", "Sem Influência"]],
+    ["implantacao", ["Isolado", "Isolado (parte de empreend. não condominial)", "Condomínio"]],
+    ["esqPrincipal demaisEsq", ["Alumínio", "Ferro", "Vidro Temperado", "PVC", "Madeira", "Outros Vide Inform. Complem"]],
+    ["fachada demaisFachadas", ["Sem Revestimento", "Cimentado", "Pintura/Textura", "Grafiato", "Cerâmica de Baixa Qualidade", "Ardósia ou Compatível", "Cobogó", "Vulcanizado ou Formicado", "Granita ou Compatível", "Concreto Aparente", "Cerâmica de Boa Qualidade", "Porcelanato", "Madeira ou Emadeirado", "Granito ou Compatível", "Mármore ou Compatível", "Alumínio Composto", "Pele de Vidro", "Pastilha", "Outros Vide Inform. Complem"]],
+    ["teto", ["Outros, Vide Inform. Compl", "Telhado aparente", "Forro de PVC", "Forro de gesso", "Forro de aglomerado", "Forro de madeira", "Forro metálico", "Forro outros", "Laje"]],
+    ["cobertura", ["Outros, Vide Inform. Compl", "Telha de fibrocimento, sem laje", "Telha metálica, sem laje", "Telha de barro, sem laje", "Telha de concreto, sem laje", "Telha de fibrocimento, com laje", "Telha metálica, com laje", "Telha de barro, com laje", "Telha de concreto, com laje", "Laje impermeabilizada"]],
+    ["equipamentos", ["Aquecimento Solar", "Armários Embutidos", "Ar Condicionado", "Campo de Futebol/Golfe", "Equipamento de Segurança", "Espaço com Churrasqueira", "Espaço c/ Churrasqueira Privativo", "Gerador", "Lareira", "Rede Interna de Gás", "Mini-Quadra Esportiva", "Piscina", "Piscina Privativa", "Playground", "Poço Artesiano", "Portaria e/ou Guarita", "Salão de Festas", "Outros Salões de Lazer", "Sauna / Ofurô / Hidromassagem", "Sauna / Ofurô / Hidromassagem Privativa", "Quadra de Tênis", "Quadra Poliesportiva", "Central Aquecimento de Água", "Pilotis", "Outros, Vide Inform. Compl.", "Não Possui Equipamentos"]],
+    ["tPosicao", ["Meio de Quadra", "Esquina", "Isolado", "Outros, Vide Inform. Compl."]],
+    ["tCota", ["Abaixo", "Igual ou Acima", "Outros, Vide Inform. Compl."]],
+    ["tFormato", ["Quadrado", "Retangular", "Triangular", "Trapezoidal", "Irregular", "Outras, Vide Inform. Compl."]],
+    ["tInclinacao", ["Plano", "Aclive para o Fundo", "Declive para o Fundo"]],
+    ["tCerc", ["Não Possui", "Parcial", "Total"]],
+    ["tCercF tCercLF", ["Sem Cercamento", "Arame", "Tela", "Gradil", "Muro", "Outros, Vide Inform. Compl."]],
+    ["tVocacao", ["Residência Unifamiliar", "Residência Multifamiliar", "Comercial", "Institucional", "Industrial", "Outros, Vide Inform. Compl."]],
+    ["metodoP metodoT", ["Comparativo de Dados", "Involutivo", "Renda", "Evolutivo", "Quantificação de Custo", "Comparativo de Custo", "Outros, Vide Inform. Compl."]],
+    ["precisaoP fundP precisaoT fundT", ["Grau I", "Grau II", "Grau III", "Não Classificável"]],
+    ["perfP perfT", ["Aparentemente Aquecido", "Sem Destaque", "Aparentemente Recessivo"]],
+    ["ofertasP ofertasT", ["Aparentemente Alto", "Sem Destaque", "Aparentemente Baixo"]],
+    ["liqP liqT", ["Provavelmente Alta", "Sem Destaque", "Provavelmente Baixa"]]
+  ].forEach(([ids, op]) => ids.split(' ').forEach(id => { OPC_LAI[id] = op; }));
+  const CLASSIF_LAI = {"Convencional": ["Aço estrutural e blocos de vedação", "Alvenaria estrutural", "Estrutura de concreto e blocos de vedação", "Paredes de concreto NBR 16055/16475", "Estrutura de Madeira e blocos de vedação", "Light Steel Framing - ABNT NBR 16970", "Light Wood Frame NBR nº 16936", "Adobe NBR 16.814"], "Não convencional": ["Painel de vedação pré-fabricado leve modular NBR nº 17073"], "Inovador": ["Madeira (componente de vedação)", "Outros, vide informacoes complementares", "Parede moldada no local com componente de EPS", "Parede com blocos de EPS"]};
+  const MERCADO_LAI = [['metodo', 'metodoEspecificacao'], ['perf', 'performancePercebida'], ['ofertas', 'nivelOferta'], ['liq', 'liquidezInferida']];
+
+  // B438: arquivos só de um dos modelos (_Casa ou _Terreno); o que não é de modelo nenhum continua
+  const FINAIS_LAI = { Casa: /[\s_-]casas?\.\w+$/i, Terreno: /[\s_-](terreno|lote)s?\.\w+$/i };
+  function arquivosDoModelo(arqs, modelo) {
+    const r = {};
+    Object.keys(arqs).forEach(p => { if (!/^04[^/]*\/[^/]*(esumo|Relat)[^/]*\.rtf$/i.test(p) || FINAIS_LAI[modelo].test(p)) r[p] = arqs[p]; });
+    return r;
+  }
+
+  function montarLai(V, d, comuns, R, atividade, pend, conf, semReqLai, ctx) {
+    const { pci, terreno, e3T } = ctx;
+    const st = {};
+    const branco = [];
+    // só entra opção que existe na lista da LAI; o resto fica em branco e vira aviso
+    const escolher = (id, v, rotulo) => {
+      const t = s(v); if (!t) return '';
+      const op = OPC_LAI[id], o = op.find(x => x === t) || op.find(x => norm(x) === norm(t)) || (/^outr[oa]s/i.test(t) ? op.find(x => /^Outr[oa]s/.test(x)) : '');
+      if (!o) pend.push(`LAI: ${rotulo} "${t}" não existe na lista da LAI. Escolha a opção na ficha.`);
+      return o || '';
+    };
+    const varios = (id, l, rotulo) => (l || []).map(x => escolher(id, x, rotulo)).filter(Boolean);
+    const dec = v => { const n = numBR(v); return Number.isFinite(n) ? String(n) : ''; };
+
     const endBase = conf._logradouro ? conf._logradouro + (conf._numero ? ', ' + conf._numero : '') : s(conf['Endereço']);
     const mNum = endBase.match(/,\s*(\S+)\s*$/);
-    const st = {
+    Object.assign(st, {
       sigilo: '#INTERNO.CAIXA', versao: '1',
       finalidade: atividade === 'B438' ? 'Aquisição de terreno e construção' : 'Construção em terreno próprio',
       numAS: comuns.modeloNo, categoria: /casa|sobrado/i.test(V.tipologia) ? 'Casa' : '',
       cep: comuns.cep, uf: comuns.uf, municipio: comuns.municipio, bairro: comuns.bairro,
       logradouro: titulo(endBase.replace(/,\s*\S+\s*$/, '')), numero: mNum ? mNum[1] : '',
-      tipoVistoria: s(d.tipoVistoria), dataVistoria: s(d.dataVistoria),
-      usosLogradouro: (R.usosPredominantes || []).slice(), infraUrbana: (R.infraestrutura || []).slice(), servicos: (R.servicos || []).slice(),
-      padraoRegiao: s(R.padraoRegiao), viaAcesso: s(R.viaAcesso), contextoUrbano: s(R.contextoUrbano), influVal: s(R.valorizantes), influDes: s(R.desvalorizantes),
-      padraoAcab: s(d.padraoAcabamento), paredes: s(d.paredesExternas || d.paredesInternas),
-      pisosSecos: s(d.pisoSecas), pisosMolhados: s(d.pisosMolhadas), paredesMolhadas: s(d.paredesMolhadas),
-      orientacao: s(d.orientacao), vista: s(d.vista), implantacao: s(d.insercao),
+      quadra: s(ctx.p1('quadra')), lote: s(ctx.p1('lote')),
+      tipoVistoria: escolher('tipoVistoria', d.tipoVistoria, 'tipo de vistoria'), dataVistoria: s(d.dataVistoria),
+      usosLogradouro: varios('usosLogradouro', R.usosPredominantes, 'uso predominante'), infraUrbana: varios('infraUrbana', R.infraestrutura, 'infraestrutura'), servicos: varios('servicos', R.servicos, 'serviço'),
+      padraoRegiao: escolher('padraoRegiao', R.padraoRegiao, 'padrão da região'), viaAcesso: escolher('viaAcesso', R.viaAcesso, 'via de acesso'), contextoUrbano: escolher('contextoUrbano', R.contextoUrbano, 'contexto urbano'),
+      influVal: escolher('influVal', R.valorizantes, 'influência valorizante'), influDes: escolher('influDes', R.desvalorizantes, 'influência desvalorizante'),
+      padraoAcab: escolher('padraoAcab', d.padraoAcabamento, 'padrão de acabamento'), paredes: escolher('paredes', d.paredesExternas || d.paredesInternas, 'paredes'),
+      orientacao: escolher('orientacao', d.orientacao, 'orientação'), vista: escolher('vista', d.vista, 'vista'), implantacao: escolher('implantacao', d.insercao, 'inserção'),
       vagasCob: s(d.vagasCobertas), vagasDesc: s(d.vagasDescobertas),
       nSubsolos: s(d.pavSubsolo), nTerreos: s(d.pavTerreo), nMezaninos: s(d.pavMezanino), nSobrelojas: s(d.pavSobreloja), nPavOutros: s(d.pavSuperiores), nCoberturas: s(d.pavCobertura),
-      esqPrincipal: s(d.esquadriasPrincipal), demaisEsq: s(d.esquadriasDemais), fachada: s(d.fachadaPrincipal), demaisFachadas: s(d.fachadaDemais),
-      teto: s(d.teto), cobertura: s(d.cobertura),
-      equipamentos: equipParaFicha(V.equipamentos, ['Aquecimento Solar', 'Armários Embutidos', 'Ar Condicionado', 'Campo de Futebol/Golfe', 'Equipamento de Segurança', 'Espaço com Churrasqueira', 'Espaço c/ Churrasqueira Privativo', 'Gerador', 'Lareira', 'Rede Interna de Gás', 'Mini-Quadra Esportiva', 'Piscina', 'Piscina Privativa', 'Playground', 'Poço Artesiano', 'Portaria e/ou Guarita', 'Salão de Festas', 'Outros Salões de Lazer', 'Sauna / Ofurô / Hidromassagem', 'Sauna / Ofurô / Hidromassagem Privativa', 'Quadra de Tênis', 'Quadra Poliesportiva', 'Central Aquecimento de Água', 'Pilotis', 'Outros, Vide Inform. Compl.', 'Não Possui Equipamentos']),
-      tPosicao: s(d.terrenoPosicao), tCota: s(d.terrenoCota), tFormato: s(d.terrenoFormato), tInclinacao: s(d.terrenoInclinacao),
-      tCerc: s(d.terrenoCercamento), tCercF: s(d.terrenoCercFrente), tCercLF: s(d.terrenoCercLateral), tVocacao: s(d.terrenoVocacao),
-      tArea: String(numBR(d.terrenoArea) || ''), tTestada: String(numBR(d.terrenoTestada) || ''),
+      fachada: escolher('fachada', d.fachadaPrincipal, 'fachada principal'), demaisFachadas: escolher('demaisFachadas', d.fachadaDemais, 'demais fachadas'),
+      teto: escolher('teto', d.teto, 'teto'), cobertura: escolher('cobertura', d.cobertura, 'cobertura'),
+      equipamentos: varios('equipamentos', equipParaFicha(V.equipamentos, OPC_LAI.equipamentos), 'equipamento'),
+      tPosicao: escolher('tPosicao', d.terrenoPosicao, 'posição do terreno'), tCota: escolher('tCota', d.terrenoCota, 'cota'), tFormato: escolher('tFormato', d.terrenoFormato, 'formato'), tInclinacao: escolher('tInclinacao', d.terrenoInclinacao, 'inclinação'),
+      tCerc: escolher('tCerc', d.terrenoCercamento, 'cercamento'), tVocacao: escolher('tVocacao', d.terrenoVocacao, 'vocação'),
+      tArea: terreno(d.terrenoArea, 'terreno_area', 'área do terreno'), tTestada: terreno(d.terrenoTestada, 'terreno_testada', 'testada'), tLados: s(d.terrenoLados),
       dataRef: s(d.dataVistoria),
-      avGlobal: comuns.valorAvaliacao, eqPronto: comuns.equacao,
       reqMin: semReqLai ? 'Sim, Atendeu' : '',
       garantia: '',
-      distrito: comuns.municipio, lat: comuns.lat || '', lon: comuns.lon || '', datum: comuns.datum || '',
-      informacoes: comuns.informacoes, relacao: '',
+      distrito: comuns.municipio, lat: comuns.lat || '', lon: comuns.lon || '', datum: escolher('datum', comuns.datum, 'datum'),
+      muCnm: comuns.matCNM, muNum: comuns.matNumero, muOf: comuns.matOficio, muUf: comuns.matUF, muCom: comuns.matComarca, muData: comuns.matData,
+      relacao: '',
       rt: comuns.rt, formacao: comuns.formacao, crea: comuns.crea, cpfMat: comuns.cpfMat, empresa: comuns.empresa, cnpj: comuns.cnpj, repLegal: comuns.repLegal, cpfRep: comuns.cpfRep,
       dataEmissao: comuns.dataEmissao
-    };
+    });
+    if (st.tCerc && st.tCerc !== 'Não Possui') { st.tCercF = escolher('tCercF', d.terrenoCercFrente, 'cercamento da frente'); st.tCercLF = escolher('tCercLF', d.terrenoCercLateral, 'cercamento lateral'); }
+    if (st.equipamentos.includes('Armários Embutidos')) st.eqArmQtd = s(d.armariosComodos);
+    if (st.equipamentos.includes('Outros Salões de Lazer')) st.eqSaloesQtd = s(d.outrosSaloesQtd);
     COMODOS_LAI.forEach(([k, id]) => { const v = int(d[k]); if (v) st[id] = String(v); });
-    pend.push('LAI: Número da AS foi preenchido com o nº da OS. Confira o formato (termina em .01).');
-    pend.push('LAI: objetivo, modelo, pressupostos, proponente, destinação, situação e tipo de valor ficaram em branco: escolha na ficha.');
-    pend.push('LAI: sistema construtivo, regime de construção, Selo Casa Azul, obras pré-executadas, áreas a construir, orçamento, BDI, cronograma, alvará, ART e projetos são manuais (vêm dos documentos do proponente).');
-    if (atividade === 'B438') pend.push('LAI B438: valor do terreno vem do segundo modelo do SisDEA. Preencha "Valor de Avaliação do Terreno" e "Compra e Venda do Terreno".');
-    pend.push('LAI: ainda não testado com uma OS real B437/B438. Confira com atenção na primeira vez.');
+
+    // bloco "LAI" do formulário; em branco, o que a PCI diz sem interpretação (sempre com aviso)
+    const daPci = [], P = pci || {}, M = P.memorial || {}, semPci = [];
+    // casa a construir: pisos, paredes molhadas e esquadrias são os da PCI; o formulário de B437/B438 não pergunta mais
+    [['pisosSecos', M.piso_seco, d.pisoSecas, 'piso das áreas secas'], ['pisosMolhados', M.piso_molhado, d.pisosMolhadas, 'piso das áreas molhadas'], ['paredesMolhadas', M.parede_molhada, d.paredesMolhadas, 'paredes das áreas molhadas'],
+      ['esqPrincipal', M.esquadria_externa, d.esquadriasPrincipal, 'esquadria principal (externas da PCI)'], ['demaisEsq', M.esquadria_interna, d.esquadriasDemais, 'demais esquadrias (internas da PCI)']].forEach(([id, vP, vF, rotulo]) => {
+      st[id] = escolher(id, vP, rotulo);
+      if (st[id]) { daPci.push(rotulo + ': ' + st[id]); if (s(vF) && norm(vF) !== norm(st[id])) pend.push(`LAI: ${rotulo}: a PCI diz "${st[id]}" e o formulário, "${s(vF)}". Usei a PCI.`); }
+      else if (!vP) { st[id] = escolher(id, vF, rotulo); if (!st[id]) semPci.push(rotulo); }
+    });
+    const memo = [['cobertura', M.cobertura], ['teto', M.teto], ['paredes', M.paredes], ['fachada', M.fachada], ['padrão', M.padrao]].filter(x => x[1]);
+    if (memo.length) pend.push('PCI, memorial: ' + memo.map(([r, v]) => r + ' "' + v + '"').join(', ') + '. A LAI usa outras opções: compare com o que veio do formulário.');
+    const doForm = new Set(['obrasPre', 'regime', 'orcAprov', 'metodoT', 'perfT', 'ofertasT', 'liqT']);   // o que o formulário pergunta; o resto é da PCI
+    const resp = (id, rotulo, v2) => {
+      const v = escolher(id, d['lai_' + id], rotulo); if (v) return v;
+      const p = v2 ? escolher(id, v2, rotulo) : ''; if (p) daPci.push(rotulo + ': ' + p); else (doForm.has(id) ? branco : semPci).push(rotulo);
+      return p;
+    };
+    const texto = (id, rotulo) => { const v = s(d['lai_' + id]); if (!v && rotulo) branco.push(rotulo); return v; };
+    const pre = P.pre_executado;
+    st.obrasPre = resp('obrasPre', 'obras pré-executadas', pre == null ? '' : pre > 0 ? 'Sim' : 'Não');
+    if (pre != null && st.obrasPre !== (pre > 0 ? 'Sim' : 'Não')) pend.push(`LAI: obras pré-executadas: o formulário diz "${st.obrasPre}" e a PCI, ${fmtBR(pre)}%. Usei o formulário.`);
+    if (st.obrasPre === 'Sim') { st.pctPre = dec(d.lai_pctPre) || (pre > 0 ? String(pre) : ''); if (!st.pctPre) branco.push('% de obra pré-executada'); st.benfPre = texto('benfPre', 'descrição das obras pré-executadas'); }
+    st.montagemParedes = resp('montagemParedes', 'montagem das paredes', P.montagem);
+    st.regime = resp('regime', 'regime de construção');
+    st.destinacao = resp('destinacao', 'destinação', P.destinacao);
+    st.optSelo = resp('optSelo', 'opção pelo Selo Casa Azul', P.selo);
+    st.sistema = resp('sistema', 'sistema construtivo', P.sistema);
+    const cl = CLASSIF_LAI[st.sistema] || [], cF = s(d.lai_classSistema), cP = s(d.lai_sistema) ? '' : s(P.classificacao);
+    st.classSistema = cl.includes(cF) ? cF : cl.includes(cP) ? cP : '';
+    if (!st.classSistema) semPci.push('classificação do sistema construtivo'); else if (st.classSistema !== cF) daPci.push('classificação: ' + cP);
+    st.parEstrut = resp('parEstrut', 'paredes com função estrutural', P.paredes_estruturais);
+    st.formasInc = resp('formasInc', 'formas incorporadas', P.formas_incorporadas);
+    if (st.formasInc === 'Sim') st.tipoFormas = resp('tipoFormas', 'tipo de formas', P.tipo_formas);
+    st.datec = texto('datec'); st.detDatec = texto('detDatec'); st.normaAbnt = texto('normaAbnt') || s(P.norma_abnt);
+    if (st.normaAbnt && !s(d.lai_normaAbnt)) daPci.push('norma ABNT: ' + st.normaAbnt);
+    st.especSistema = texto('especSistema') || s(P.espec_sistema);
+    if (!st.especSistema) semPci.push('especificação do sistema construtivo'); else if (!s(d.lai_especSistema)) daPci.push('especificação do sistema construtivo');
+    if (st.sistema === 'Inovador' && !st.datec) semPci.push('nº e detentor do DATec');
+    if (P.alvara) { st.alvara = P.alvara; if (P.alvara === 'Sim' && P.alvara_validade) st.alvaraVal = P.alvara_validade; daPci.push('alvará apresentado: ' + P.alvara); }
+    if (P.art_execucao) { st.artExec = P.art_execucao; daPci.push('ART de execução apresentada: ' + P.art_execucao); }
+    st.divOutros = texto('divOutros');
+    st.tPermeavel = dec(d.lai_tPermeavel);
+    if (!st.tPermeavel && P.area_permeavel) { st.tPermeavel = String(P.area_permeavel); daPci.push('área permeável: ' + fmtBR(P.area_permeavel) + ' m²'); }
+    if (!st.tPermeavel) semPci.push('área permeável');
+    if (st.optSelo === 'Sim' && !s(d.lai_optSelo)) pend.push('LAI: a PCI marca optante pelo Selo Casa Azul. Marque Sim no formulário de vistoria e responda os 16 critérios.');
+    if (st.optSelo === 'Sim') for (let i = 0; i < 16; i++) { st['selo' + i] = (d['lai_selo' + i] || []).slice(); st['seloObs' + i] = s(d['lai_seloObs' + i]); }
+
+    // orçamento, prazo e cronograma: só quando as contas da PCI fecham (contingencia/pci.py)
+    if (pci && pci.proponente) { st.proponente = s(pci.proponente); daPci.push('proponente'); }
+    if (pci && Array.isArray(pci.custos)) {
+      pci.custos.forEach((v, i) => { if (v != null) st['orc' + i] = String(v); });
+      daPci.push('os 20 serviços do orçamento, total R$ ' + fmtBR(pci.custo_total));
+      if (pci.bdi != null) { st.bdi = String(pci.bdi); daPci.push('BDI ' + fmtBR(pci.bdi) + '%'); }
+    } else pend.push('LAI: orçamento em branco. ' + (pci ? 'A leitura da PCI não fechou com o total: preencha pela PCI.' : 'A PCI não foi lida (é lida no Mac, pela Central).'));
+    if (pci && pci.prazo) { st.prazo = String(pci.prazo); daPci.push('prazo: ' + pci.prazo + ' meses'); }
+    if (pci && Array.isArray(pci.parcelas)) { pci.parcelas.forEach((v, i) => { st['cron' + (i + 1)] = String(v); }); daPci.push('cronograma proposto (' + pci.parcelas.length + ' parcelas)'); }
+    if (pci && pci.area_coberta) {
+      if (st.obrasPre === 'Não') { st.rAcCP = String(pci.area_coberta); if (pci.area_acessoria) st.rAcAC = String(pci.area_acessoria); daPci.push('áreas a construir: ' + fmtBR(pci.area_coberta) + ' m² e acessória ' + fmtBR(pci.area_acessoria || 0) + ' m²'); }
+      else pend.push(`LAI: áreas em branco. A PCI traz ${fmtBR(pci.area_coberta)} m² de área coberta padrão e ${fmtBR(pci.area_acessoria || 0)} m² de acessória: falta separar o que já existe do que será construído.`);
+    } else pend.push('LAI: áreas existentes e a construir em branco: preencha pelo projeto.');
+    (P.avisos || []).forEach(x => pend.push('PCI: ' + x));
+    if (P.finalidade && atividade === 'B438' && /pr[óo]prio/i.test(P.finalidade)) pend.push(`PCI: a finalidade diz "${P.finalidade}", mas a atividade B438 é aquisição de terreno e construção. Confira.`);
+    st.orcAprov = resp('orcAprov', 'orçamento aprovado');
+    if (st.orcAprov === 'Não') st.orcJust = texto('orcJust', 'justificativa do orçamento');
+
+    // avaliação: Imóvel Pronto (P) e Terreno (T), cada um com o seu modelo e a sua decisão
+    MERCADO_LAI.forEach(([id, k]) => { st[id + 'P'] = escolher(id + 'P', d[k], 'avaliação do imóvel pronto'); st[id + 'T'] = resp(id + 'T', { metodo: 'método', perf: 'desempenho', ofertas: 'oferta', liq: 'liquidez' }[id] + ' do terreno'); });
+    st.avGlobal = comuns.valorAvaliacao; st.eqPronto = comuns.equacao;
+    st.fundP = escolher('fundP', comuns.fundamentacao, 'fundamentação'); st.precisaoP = escolher('precisaoP', comuns.precisao, 'precisão');
+    const num = v => v === undefined || v === null ? '' : String(v);
+    st.informacoes = comuns.informacoes;
+    if (e3T) {
+      const t = e3T.campos;
+      st.atValor = num(t.valor); st.eqTerreno = s(t.equacao);
+      st.fundT = escolher('fundT', t.fundamentacao, 'fundamentação do terreno'); st.precisaoT = escolher('precisaoT', t.precisao, 'precisão do terreno');
+      const so = (e3T.info.blocos || []).filter(b => !(ctx.blocosP || []).includes(b));
+      st.informacoes = ['IMÓVEL PRONTO', comuns.informacoes, so.length ? 'TERRENO' : '', ...so].filter(Boolean).join('\n\n');
+    } else pend.push('LAI: avaliação do terreno em branco (só há um modelo nesta OS).');
+    if (st.informacoes.length > 3600) pend.push(`LAI: Informações Complementares com ${st.informacoes.length} caracteres; o campo aceita 3.600. Encurte na ficha.`);
+    [['eqPronto', 'do imóvel pronto'], ['eqTerreno', 'do terreno']].forEach(([k, r]) => { if (s(st[k]).length > 3600) pend.push(`LAI: equação ${r} passa de 3.600 caracteres.`); });
+    if (atividade === 'B438') pend.push('LAI: "Valor de Compra e Venda do Terreno" em branco.' + (P.valor_terreno ? ` A PCI propõe R$ ${fmtBR(P.valor_terreno)} para o terreno.` : '') + ' Confira no contrato ou na opção de compra.');
+
+    if (daPci.length) pend.push('LAI: veio da PCI, confira: ' + daPci.join('; ') + '.');
+    if (P.sistema_texto && !st.classSistema) pend.push('PCI: sistema construtivo "' + P.sistema_texto + '".');
+    if (branco.length) pend.push('LAI: sem resposta no bloco da LAI do formulário: ' + branco.join(', ') + '.');
+    if (semPci.length) pend.push('LAI: a PCI ' + (pci ? 'não diz (ou não deu para ler)' : 'não foi lida') + ': ' + semPci.join(', ') + '. Preencha na ficha.');
+    pend.push('LAI: o Número da AS foi preenchido com o nº da OS. Confira o final.');
+    pend.push('LAI: ficam para você: CPF e telefone do proponente, situação, tipo de valor, números do alvará e das ARTs, projetos, matrícula-mãe, aprovação do cronograma e conclusões.');
+    pend.push('LAI: casa ainda não construída: confira se acabamento, pisos e esquadrias seguem o projeto.');
     return st;
   }
 
-  root.ImportadorSIMIL = { montarProjeto, rtfParaTexto, lerResumo, lerRelatorio, grauFundamentacao, grauPrecisao, estimativas, cheio, extenso, adjudicado, FICHAS, gpsDoJpeg, coordenadas };
+  root.ImportadorSIMIL = { montarProjeto, rtfParaTexto, lerResumo, lerRelatorio, grauFundamentacao, grauPrecisao, estimativas, cheio, extenso, adjudicado, FICHAS, gpsDoJpeg, coordenadas, OPC_LAI, CLASSIF_LAI, LAI_DOIS_MODELOS: true };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>
@@ -926,7 +1096,7 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
       const raiz=lista[0].webkitRelativePath.split('/')[0];
       const rel=f=>f.webkitRelativePath.split('/').slice(1).join('/');
       if(agNome&&!agNome.startsWith(raiz.split('-')[0]))throw new Error('A pasta dos agentes ('+agNome+') não é desta OS ('+raiz.split('-')[0]+'). Escolha a pasta certa ou recarregue a página.');
-      const querTexto=f=>{const r=rel(f);return /^(simil_(vistoria|decisao|status|auto)|simil_pedido[^/]*|siopi_dados)\.json$/.test(r)||/^simil_conferencia\.md$/.test(r)||/^01[^/]*\/[^/]+\.txt$/i.test(r)||/^04[^/]*\/([^/]*esumo[^/]*\.rtf|Relat[^/]*\.rtf|contingencia_agentes\.json)$/i.test(r)};
+      const querTexto=f=>{const r=rel(f);return /^(simil_(vistoria|decisao(_Casa|_Terreno)?|status|auto)|simil_pedido[^/]*|siopi_dados)\.json$/.test(r)||/^simil_conferencia\.md$/.test(r)||/^01[^/]*\/[^/]+\.txt$/i.test(r)||/^04[^/]*\/([^/]*esumo[^/]*\.rtf|Relat[^/]*\.rtf|contingencia_agentes\.json)$/i.test(r)};
       const arqs={};const textos=lista.filter(querTexto);
       lista.forEach(f=>{const r=rel(f);if(/^0[124][^/]*\/[^/]+$/.test(r))arqs[r]=null;});
       status('Lendo '+textos.length+' arquivos da OS '+raiz+'…');barra(5);
