@@ -230,14 +230,15 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
   // área do terreno pelas medidas da matrícula (Daniel, 20/12/2026: calcular e avisar). Só quadriláteros: frente, fundos e os dois lados.
   // Retângulo: frente x lado (exata). Lados diferentes: média dos opostos (aproximada). Curvas, segmentos e polígonos: não calcula.
   function areaPelasMedidas(texto) {
-    let t = s(texto).replace(/uso exclusivo[\s\S]*$/i, '');
-    if (!t || /segment|curva|pol[ií]gono|per[ií]metro|linha (quebrada|mista)|conflu[eê]ncia|raio|\bponto/i.test(t)) return null;
-    const re = /(\d+(?:[.,]\d+)?)\s*(?:m|ms|metros)\b/gi, toks = [];
+    // os trechos entre parênteses detalham segmentos de um lado já totalizado: saem da conta
+    let t = s(texto).replace(/uso exclusivo[\s\S]*$/i, '').replace(/\([^)]*\)/g, ' ');
+    if (!t || /pol[ií]gono|per[ií]metro|\bponto/i.test(t)) return null;
+    const re = /(\d+(?:[.,]\d+)?)\s*(?:m|ms|metros)\b(?![²2])/gi, toks = [];
     let m; while ((m = re.exec(t))) toks.push({ v: areaNum(m[1]), ini: m.index, fim: re.lastIndex });
     if (toks.length < 2 || toks.length > 4) return null;
     const L = {}, por = (k, v) => { if (L[k] != null && L[k] !== v) L.erro = true; L[k] = v; };
     toks.forEach((k, i) => {
-      const depois = t.slice(k.fim, i + 1 < toks.length ? toks[i + 1].ini : t.length).split(/[;,]/)[0].toLowerCase();
+      const depois = t.slice(k.fim, i + 1 < toks.length ? toks[i + 1].ini : t.length).split(/[;,:]|\.\s/)[0].toLowerCase();
       const antes = t.slice(i ? toks[i - 1].fim : 0, k.ini).split(/[;]/).pop().toLowerCase();
       const lado = w => /frente e (de )?fundos/.test(w) ? 'ff' : /ambos/.test(w) ? 'ld' : /direit/.test(w) ? 'dir' : /esquerd/.test(w) ? 'esq' : /fundo/.test(w) ? 'fun' : /frente|largura/.test(w) ? 'fre' : '';
       const q = lado(depois) || lado(antes);
@@ -245,10 +246,10 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     });
     if (/igual largura nos fundos/i.test(t) && L.fre && L.fun == null) L.fun = L.fre;
     if (L.erro || !['fre', 'fun', 'dir', 'esq'].every(k => L[k] > 0)) return null;
-    const exata = L.fre === L.fun && L.dir === L.esq;
+    const exata = L.fre === L.fun && L.dir === L.esq && !/curva|segment|quebrada|mista/i.test(t);
     const v = Math.round((L.fre + L.fun) / 2 * (L.dir + L.esq) / 2 * 100) / 100;
     const f = x => fmtBR(x);
-    return { v, exata, conta: exata ? `${f(L.fre)} × ${f(L.dir)}` : `média de frente ${f(L.fre)} e fundos ${f(L.fun)} × média dos lados ${f(L.dir)} e ${f(L.esq)}, aproximada` };
+    return { v, exata, conta: exata ? `${f(L.fre)} × ${f(L.dir)}` : `média de frente ${f(L.fre)} e fundos ${f(L.fun)} × média dos lados ${f(L.dir)} e ${f(L.esq)}, ESTIMATIVA` };
   }
   function br(x, casas = 2) {
     const neg = x < 0; const [i, d] = Math.abs(x).toFixed(casas).split('.');
