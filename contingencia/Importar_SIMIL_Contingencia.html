@@ -249,7 +249,7 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     const exata = L.fre === L.fun && L.dir === L.esq && !/curva|segment|quebrada|mista/i.test(t);
     const v = Math.round((L.fre + L.fun) / 2 * (L.dir + L.esq) / 2 * 100) / 100;
     const f = x => fmtBR(x);
-    return { v, exata, conta: exata ? `${f(L.fre)} × ${f(L.dir)}` : `média de frente ${f(L.fre)} e fundos ${f(L.fun)} × média dos lados ${f(L.dir)} e ${f(L.esq)}, ESTIMATIVA` };
+    return { v, exata, conta: exata ? `calculada a partir das medidas constantes na matrícula (${f(L.fre)} m x ${f(L.dir)} m)` : `estimada a partir das medidas constantes na matrícula (frente ${f(L.fre)} m, fundos ${f(L.fun)} m, laterais ${f(L.dir)} m e ${f(L.esq)} m)` };
   }
   function br(x, casas = 2) {
     const neg = x < 0; const [i, d] = Math.abs(x).toFixed(casas).split('.');
@@ -766,7 +766,8 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
 
     if (conf._fracaoConferir) pend.push('Fração ideal: ' + conf._fracaoConferir);
     // terreno: vale o formulário; em branco, o que a matrícula diz (valor calculado pelos agentes não entra)
-    const daMatricula = [], daDocs = [], calculadas = [];
+    const daMatricula = [], infoAreas = [];   // áreas que não vieram escritas no formulário nem na etapa 1: vão como informação no laudo (Daniel, 20/12/2026)
+    const maiusc = t => t.charAt(0).toUpperCase() + t.slice(1);
     // área achada direto nos documentos lidos (simil_conferencia.md): matrícula primeiro, depois outros (laudo anterior), depois IPTU
     const docArea = (campos, tipos, aceita) => {
       for (const t of tipos) for (const b of conf._areas || []) {
@@ -775,21 +776,19 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
       }
       return null;
     };
-    const origemDoc = r => r.arq + (r.tipo.startsWith('iptu') ? ', IPTU (não é a matrícula)' : r.tipo.startsWith('outro') ? ', não é a matrícula' : '') + (r.campo === 'area_construida_m2' ? ', área construída' : '');
     const terreno = (doForm, id, rotulo, doDoc) => {
       const v = numBR(doForm); if (v) return String(v);
       const c = ((pay1 || {}).campos || []).find(x => x.id === id), n = c && !/CALCULADO/.test(s(c.obs || c.observacao) + s(c.origem).toUpperCase()) ? numBR(s(c.valor)) : NaN;
       if (n) { daMatricula.push(rotulo + ' ' + s(c.valor)); return String(n); }
       const r = doDoc && doDoc(); if (!r) return '';
-      if (r.calc) calculadas.push(`${rotulo} ${fmtBR(r.v)} m² (${r.conta}; ${r.arq})`);
-      else daDocs.push(`${rotulo} ${fmtBR(r.v)} m² (${origemDoc(r)})`);
+      if (r.calc) infoAreas.push(`${maiusc(rotulo)} de ${fmtBR(r.v)} m² ${r.conta}.`);   // Daniel: só avisar quando a área for calculada
       return String(r.v);
     };
     // sem a área escrita em documento nenhum: calcula pelas medidas do lote no documento (matrícula primeiro)
     const pelasMedidas = doDono => {
       for (const t of ['matricula', 'outro']) for (const b of conf._areas || []) {
         if (!b.tipo.startsWith(t) || !b.medidas || !doDono(b.dono)) continue;
-        const a = areaPelasMedidas(b.medidas); if (a) return { v: a.v, calc: true, conta: 'calculada pelas medidas: ' + a.conta, arq: b.arq };
+        const a = areaPelasMedidas(b.medidas); if (a) return { v: a.v, calc: true, conta: t === 'matricula' ? a.conta : a.conta.replace('na matrícula', 'no documento ' + b.arq), arq: b.arq };
       }
       return null;
     };
@@ -830,7 +829,7 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
       if (!st.ter_unidade_area && emCondominio && numBR(st.areaTerreno) && fr > 0) {
         const v = Math.round(Number(st.areaTerreno) * fr * 100) / 100;
         st.ter_unidade_area = String(v);
-        calculadas.push(`área do terreno da unidade ${fmtBR(v)} m² (calculada: terreno do condomínio ${fmtBR(Number(st.areaTerreno))} m² × fração ideal ${String(fr).replace('.', ',')})`);
+        infoAreas.push(`Área do terreno da unidade de ${fmtBR(v)} m² calculada pela fração ideal (${String(fr).replace('.', ',')}) sobre a área do terreno do condomínio (${fmtBR(Number(st.areaTerreno))} m²).`);
       }
       if (/condom/i.test(s(d.insercao)) || s(d.empConservacao)) pend.push('Casa em condomínio: confira no formulário os dados do empreendimento (nº de prédios, total de unidades, padrão, área e testada do terreno).');
       pend.push('Lados do terreno: preencher na ficha.');
@@ -839,11 +838,11 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
       // sem a área no payload da etapa 1: o que os documentos dizem (matrícula, depois laudo anterior, depois IPTU)
       if (priv == null) {
         const r = docArea(['area_privativa_m2', 'area_construida_m2'], ['matricula', 'outro', 'iptu']);
-        if (r) { priv = r.v; daDocs.push(`área privativa ${fmtBR(r.v)} m² (${origemDoc(r)})`); }
+        if (r) priv = r.v;
       }
       if (comA == null) {
         const r = docArea(['area_comum_m2'], ['matricula']);
-        if (r) { comA = r.v; daDocs.push(`área comum ${fmtBR(r.v)} m² (${origemDoc(r)})`); }
+        if (r) comA = r.v;
         else {
           const m = (conf._areas || []).find(b => b.tipo.startsWith('matricula') && areaNum(b.campos.area_total_m2) && priv != null && areaNum(b.campos.area_total_m2) > priv);
           if (m) pend.push(`Área comum averbada: em branco. A matrícula (${m.arq}) traz área total ${fmtBR(areaNum(m.campos.area_total_m2))} m² e a privativa é ${fmtBR(priv)} m² (diferença ${fmtBR(areaNum(m.campos.area_total_m2) - priv)} m²). Confira se a diferença é a área comum.`);
@@ -882,8 +881,6 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     if (ficha !== 'lai') Object.keys(st).forEach(k => { if (typeof st[k] === 'string' && /^Outr[oa]s, Vide Inform\. Compl$/.test(st[k])) st[k] += '.'; });
     if (ficha === 'isolada' && st.paredesMolhadas === 'Azulejo') { st.paredesMolhadas = ''; pend.push('Paredes molhadas: o formulário diz Azulejo, que não existe na lista da ficha de casa da Caixa. Escolha a opção na ficha.'); }
     if (daMatricula.length) pend.push('Terreno em branco no formulário, preenchido pela matrícula (confira): ' + daMatricula.join('; ') + '.');
-    if (calculadas.length) pend.push('ÁREA CALCULADA (nenhum documento traz a área): ' + calculadas.join('; ') + '. Confira.');
-    if (daDocs.length) pend.push('Áreas em branco no formulário e na etapa 1 dos agentes, preenchidas pelos documentos da OS (confira): ' + daDocs.join('; ') + '.');
     if (ficha !== 'lai') {
       const q = {}; COMODOS_UNID.forEach(([k, n]) => { const v = int(d[k]); if (v > 0) q[n] = v; });
       st._divisaoInterna = { quantidades: q, outros: '' };
@@ -895,6 +892,7 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
     if (ficha !== 'lai') {
       const nat = naoAtestados(ficha, st);
       if (nat.length) st.informacoes = [nat.join('\n'), st.informacoes].filter(Boolean).join('\n\n');
+      if (infoAreas.length) st.informacoes = [st.informacoes, infoAreas.join('\n')].filter(Boolean).join('\n\n');
     }
     const fotos = (V.fotos || []).slice().sort((a, b) => (a.ordem || 0) - (b.ordem || 0)).map(f => ({ nome: f.nome, legenda: [f.legenda, f.descricao].filter(Boolean).join(' ') }));
     if (!fotos.length) pend.push('A vistoria não tem fotos selecionadas.');
