@@ -7360,6 +7360,38 @@ async function _contGravarJson(nome,obj,pastaId){
   if(!up.ok)throw new Error('Falha ao gravar no Drive: '+await up.text());
   return up.json();
 }
+// Adjudicada (produto 0174/0015): com laudo anterior compatível com a matrícula, o formulário de vistoria já abre preenchido
+// pelo laudo (regra do Daniel, 21/12/2026). Sem laudo anterior, ou incompatível, o formulário é preenchido como sempre.
+// O laudo anterior é qualquer PDF de "02 - Documentos" que seja um Laudo de Avaliação do SIMIL (o termo de ausência do SIOPI não é).
+window.vistoriaPeloLaudoAnterior=async function(pastaId,r,tip,spec){
+  if(typeof LaudoAnterior==='undefined'||typeof ImportadorSIMIL==='undefined'||typeof pdfjsLib==='undefined')return null;
+  const raiz=await _contListar(pastaId);
+  const sub=re=>raiz.find(f=>f.mimeType==='application/vnd.google-apps.folder'&&re.test(f.name));
+  const p01=sub(/^01\s*-\s*Convoca/i),p02=sub(/^02\s*-\s*Doc/i);
+  const arqs={};
+  const txt=(p01?await _contListar(p01.id):[]).find(f=>/\.txt$/i.test(f.name));
+  if(txt)arqs['01 - Convocação/'+txt.name]=await _contTexto(txt);
+  if(ImportadorSIMIL.adjudicado(arqs,{dados:{}},{tipoVistoriaOS:r.tv})[0]!=='sim')return {estado:'nao_adjudicada'};
+  const pdfs=(p02?await _contListar(p02.id):[]).filter(f=>/\.pdf$/i.test(f.name)&&!/matr[ií]cula|itbi|iptu|certid|convoca/i.test(f.name))
+    .sort((a,b)=>(/laudo/i.test(b.name)-/laudo/i.test(a.name))||String(b.modifiedTime||'').localeCompare(String(a.modifiedTime||'')));
+  const laudos=[],semTexto=[];
+  for(const f of pdfs){
+    try{
+      const itens=await LaudoAnterior.itensDoPdf(pdfjsLib,new Uint8Array(await (await _contBaixar(f.id)).arrayBuffer()));
+      const L=LaudoAnterior.ler(itens);
+      if(L){L.arquivo=f.name;laudos.push(L);}else if(!itens.length&&/laudo/i.test(f.name))semTexto.push(f.name);
+    }catch(e){console.warn('[laudo anterior]',f.name,e);}
+  }
+  if(!laudos.length)return {estado:'sem_laudo',semTexto};
+  const data=L=>{const m=String(L.campos.dataReferencia||L.campos.dataVistoria||'').match(/(\d{2})\/(\d{2})\/(\d{4})/);return m?m[3]+m[2]+m[1]:'';};
+  const L=laudos.sort((a,b)=>data(b).localeCompare(data(a)))[0];
+  const conf=raiz.find(f=>/^simil_conferencia\.md$/.test(f.name));
+  const cmp=LaudoAnterior.comparar(L,conf?await _contTexto(conf):'',tip);
+  const base={arquivo:L.arquivo,data:L.campos.dataReferencia||L.campos.dataVistoria||'',numero:L.numero,ok:cmp.ok,avisos:cmp.avisos,motivos:cmp.motivos};
+  const f=LaudoAnterior.paraFormulario(L,spec,cmp);
+  if(!cmp.compativel)return Object.assign({estado:'incompativel',seQuiser:{dados:f.dados,grupos:f.grupos}},base,{avisos:cmp.avisos.concat(f.avisos)});
+  return Object.assign({estado:'preenchido',dados:f.dados,grupos:f.grupos,origem:f.origem},base,{avisos:cmp.avisos.concat(f.avisos)});
+};
 async function gerarFichaContingencia(r){
   if(!CONTINGENCIA_ATIVA)return;
   if(!AUTH){showToast('Entre com Google primeiro.');return;}
@@ -11378,7 +11410,7 @@ async function _uploadFotoParaDrive(file, nome, folderId, barId, onProgress){
  ]
 };                        // campos novos e padrões que mudaram (simil/formulario_novidades.json)
   let PEND = {}, PEND_INI = {}, PEND_SALVO = '', SO_PEND = true;
-  let FINAL = null, R = null, D = {}, GRUPOS = {}, REGIAO = {}, FOTOS = [], DISPON = [], PASTA = null, STATUS = null, REGREV = false, REQNAO = false;
+  let FINAL = null, R = null, D = {}, GRUPOS = {}, REGIAO = {}, FOTOS = [], DISPON = [], PASTA = null, STATUS = null, REGREV = false, REQNAO = false, LAUDO_ANT = null;
   const GRUPOS_CHK = () => Object.keys(SPEC).filter(g => SPEC[g] && Array.isArray(SPEC[g].multi));   // equipamentos, benfeitorias, ocupação, infraestrutura...
 
   const h = (tag, attrs, ...filhos) => {
@@ -11685,6 +11717,23 @@ async function _uploadFotoParaDrive(file, nome, folderId, barId, onProgress){
     });
     pendAtualizar();
   }
+  // ---------- laudo anterior (adjudicada) ----------
+  function laudoAntAplicar(la) { Object.assign(D, la.dados || {}); Object.entries(la.grupos || {}).forEach(([g, v]) => { if (GRUPOS_CHK().includes(g)) GRUPOS[g] = v; }); }
+  function laudoAntAviso(la) {
+    if (!la || la.estado === 'nao_adjudicada') return null;
+    const lista = itens => itens && itens.length ? h('ul', { class: 'sv-nota', style: 'margin:6px 0 0;padding-left:18px' }, itens.map(t => h('li', null, t))) : null;
+    const de = la.arquivo ? ' (' + la.arquivo + (la.data ? ', ' + la.data : '') + ')' : '';
+    if (la.estado === 'preenchido') return h('div', { class: 'sv-aviso-lai' }, h('b', null, 'Preenchido pelo laudo anterior' + de),
+      h('div', { class: 'sv-nota', style: 'margin-top:4px' }, 'Imóvel adjudicado e laudo anterior compatível com a matrícula: ' + la.ok.join('; ') + '. Por cima do laudo valem as regras de adjudicada: vistoria somente externa, ocupação não constatada, pisos e paredes molhadas "Outros", estabilidade e habitabilidade "Não Possui, Vide Inf.", mercado sem destaque e conservação regular. Confira, escolha as fotos e salve.'), lista(la.avisos));
+    if (la.estado === 'incompativel') {
+      const caixa = h('div', { class: 'sv-aviso-lai', style: 'border-color:#f59e0b' }, h('b', null, 'Laudo anterior' + de + ' não bate com a matrícula: preencha o formulário'), lista(la.motivos));
+      const bt = h('button', { type: 'button', class: 'sv-mini', style: 'margin-top:8px' }, 'Preencher pelo laudo mesmo assim');
+      bt.addEventListener('click', () => { laudoAntAplicar(la.seQuiser || {}); renderCampos(); bt.remove(); showToast('Formulário preenchido pelo laudo anterior. Confira as divergências.'); });
+      caixa.append(bt); return caixa;
+    }
+    if (la.estado === 'sem_laudo') return h('div', { class: 'sv-aviso-lai' }, 'Adjudicado sem laudo anterior em 02 - Documentos' + (la.semTexto && la.semTexto.length ? ' (' + la.semTexto.join(', ') + ' é imagem, sem texto para ler)' : '') + ': preencha o formulário.');
+    return h('div', { class: 'sv-aviso-lai' }, 'Não consegui ler o laudo anterior: ' + (la.erro || la.estado) + '. Preencha o formulário.');
+  }
   async function salvar(msg) {
     try { await salvarJson('simil_vistoria.json', montarSaida()); vozSalvou(); if (msg) showToast('Formulário salvo na pasta da OS.'); return true; }
     catch (e) { console.error('[vistoria]', e); showToast('Erro ao salvar: ' + (e.message || e)); return false; }
@@ -11696,7 +11745,7 @@ async function _uploadFotoParaDrive(file, nome, folderId, barId, onProgress){
       const info = tipologiaDe(r.tip);
       if (!info || !SPECS[info.familia]) { showToast('Ainda não há formulário de vistoria do SIMIL para esta tipologia (' + (r.tip || 'vazia') + '). Há para: apartamento, sala comercial, casa, casa comercial, loja, lote, terreno e gleba.'); return; }
       TIP = info.familia; VAR = info.variante; SPEC = aplicarLai(aplicarVariante(SPECS[TIP], VAR), TIP, r.atv);
-      for (const k in IDS) delete IDS[k]; R = r; D = {}; GRUPOS = {}; REGIAO = {}; FOTOS = []; DISPON = []; REQNAO = false; FINAL = null;
+      for (const k in IDS) delete IDS[k]; R = r; D = {}; GRUPOS = {}; REGIAO = {}; FOTOS = []; DISPON = []; REQNAO = false; FINAL = null; LAUDO_ANT = null;
       vozReiniciar();
       SPEC.secoes.flatMap(s => s.campos).forEach(c => { if (c.padrao !== undefined) D[c.chave] = c.padrao === 'hoje' ? hoje() : c.padrao; });
             fechar();
@@ -11707,6 +11756,11 @@ async function _uploadFotoParaDrive(file, nome, folderId, barId, onProgress){
       let salvo = await lerJson('simil_vistoria.json').catch(() => null);
       if (salvo && (String(salvo.tipologia || 'apartamento') !== TIP || (salvo.variante || null) !== VAR)) salvo = null;                  // formulário salvo de outra tipologia: não reaproveita
       if (salvo) { Object.assign(D, salvo.dados || {}); GRUPOS = Object.fromEntries(GRUPOS_CHK().map(g => [g, salvo[g] || []])); REQNAO = !!salvo.requisito_nao_atendido; FINAL = salvo.finalizado_em || null; FOTOS = (salvo.fotos || []).map(f => ({ id: f.id, nome: f.nome, legenda: f.legenda, descricao: f.descricao })); }
+      // adjudicada sem formulário salvo: abre preenchido pelo laudo anterior, se for compatível com a matrícula (Daniel, 21/12/2026)
+      if (!salvo && window.vistoriaPeloLaudoAnterior) {
+        LAUDO_ANT = await window.vistoriaPeloLaudoAnterior(PASTA, r, TIP, SPEC).catch(e => ({ estado: 'erro', erro: String(e.message || e) }));
+        if (LAUDO_ANT && LAUDO_ANT.estado === 'preenchido') laudoAntAplicar(LAUDO_ANT);
+      }
       vozRestaurar(salvo);
       PEND = pendCalcular(salvo); PEND_INI = { ...PEND }; SO_PEND = true; PEND_SALVO = salvo && salvo.atualizado_em ? new Date(salvo.atualizado_em).toLocaleDateString('pt-BR') : '';
       const pf = await findFolderByRole(PASTA, 'fotos');
@@ -11723,6 +11777,7 @@ async function _uploadFotoParaDrive(file, nome, folderId, barId, onProgress){
       box.append(h('div', { class: 'sv-cores' }, 'Cor da seleção:', CORES.map(c => { const bt = h('button', { type: 'button', class: 'sv-cor', 'data-c': c, style: 'background:' + c, title: c }); bt.addEventListener('click', () => { try { localStorage.setItem('sv-cor', c); } catch (e) { /* ok */ } aplicaCor(c); }); return bt; })));
       aplicaCor(cor);
       box.append(h('div', { id: 'sv-pend', style: 'display:none' }));
+      const avisoLaudo = laudoAntAviso(LAUDO_ANT); if (avisoLaudo) box.append(avisoLaudo);
       box.append(vozSecao());
       CAMPOS_BOX = h('div', { id: 'sv-campos' }); box.append(CAMPOS_BOX);
       renderCampos();
@@ -13401,6 +13456,7 @@ body.light-mode .vg-hcard{background:linear-gradient(90deg,color-mix(in srgb,var
 </style>
 <!-- VISUAL-GRAFITE:FIM -->
 <script src="contingencia/importador_core.js" charset="utf-8"></script>
+<script src="contingencia/laudo_anterior.js" charset="utf-8"></script>
 </body>
 </html>
 
