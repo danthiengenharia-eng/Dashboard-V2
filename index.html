@@ -7373,24 +7373,14 @@ window.vistoriaPeloLaudoAnterior=async function(pastaId,r,tip,spec){
   if(txt)arqs['01 - Convocação/'+txt.name]=await _contTexto(txt);
   if(ImportadorSIMIL.adjudicado(arqs,{dados:{}},{tipoVistoriaOS:r.tv})[0]!=='sim')return {estado:'nao_adjudicada'};
   const pdfs=(p02?await _contListar(p02.id):[]).filter(f=>/\.pdf$/i.test(f.name)&&!/matr[ií]cula|itbi|iptu|certid|convoca/i.test(f.name))
-    .sort((a,b)=>(/laudo/i.test(b.name)-/laudo/i.test(a.name))||String(b.modifiedTime||'').localeCompare(String(a.modifiedTime||'')));
-  const laudos=[],semTexto=[];
+    .sort((a,b)=>(/laudo|^LA\d/i.test(b.name)-/laudo|^LA\d/i.test(a.name))||String(b.modifiedTime||'').localeCompare(String(a.modifiedTime||'')));
+  const laudos=[];
   for(const f of pdfs){
-    try{
-      const itens=await LaudoAnterior.itensDoPdf(pdfjsLib,new Uint8Array(await (await _contBaixar(f.id)).arrayBuffer()));
-      const L=LaudoAnterior.ler(itens);
-      if(L){L.arquivo=f.name;laudos.push(L);}else if(!itens.length&&/laudo/i.test(f.name))semTexto.push(f.name);
-    }catch(e){console.warn('[laudo anterior]',f.name,e);}
+    try{laudos.push({arquivo:f.name,itens:await LaudoAnterior.itensDoPdf(pdfjsLib,new Uint8Array(await (await _contBaixar(f.id)).arrayBuffer()))});}
+    catch(e){console.warn('[laudo anterior]',f.name,e);}
   }
-  if(!laudos.length)return {estado:'sem_laudo',semTexto};
-  const data=L=>{const m=String(L.campos.dataReferencia||L.campos.dataVistoria||'').match(/(\d{2})\/(\d{2})\/(\d{4})/);return m?m[3]+m[2]+m[1]:'';};
-  const L=laudos.sort((a,b)=>data(b).localeCompare(data(a)))[0];
   const conf=raiz.find(f=>/^simil_conferencia\.md$/.test(f.name));
-  const cmp=LaudoAnterior.comparar(L,conf?await _contTexto(conf):'',tip);
-  const base={arquivo:L.arquivo,data:L.campos.dataReferencia||L.campos.dataVistoria||'',numero:L.numero,ok:cmp.ok,avisos:cmp.avisos,motivos:cmp.motivos};
-  const f=LaudoAnterior.paraFormulario(L,spec,cmp);
-  if(!cmp.compativel)return Object.assign({estado:'incompativel',seQuiser:{dados:f.dados,grupos:f.grupos}},base,{avisos:cmp.avisos.concat(f.avisos)});
-  return Object.assign({estado:'preenchido',dados:f.dados,grupos:f.grupos,origem:f.origem},base,{avisos:cmp.avisos.concat(f.avisos)});
+  return LaudoAnterior.decidir({laudos,conferencia:conf?await _contTexto(conf):'',tipologia:tip,spec});
 };
 async function gerarFichaContingencia(r){
   if(!CONTINGENCIA_ATIVA)return;
