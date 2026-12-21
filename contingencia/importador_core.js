@@ -74,6 +74,13 @@
     c._areaTotal = comTotal ? valor(comTotal, 'area_total_m2') : '';
     const constr = [...doc.filter(b => /^## .* — matricula/.test(b)), ...doc].map(b => valor(b, 'area_construida_m2').match(/^(\d[\d.,]*)\s*(?:m[s]?[2²])?$/i)).find(Boolean);
     c._areaConstruida = constr ? constr[1] : '';
+    // áreas de cada documento (matrícula, IPTU, outros): servem quando o formulário e o payload da etapa 1 não trazem a área
+    c._areas = doc.map(b => {
+      const h = b.match(/^## ([^\n]+?\.pdf) — ([^\n]+)/i); if (!h) return null;
+      const campos = {}; [...b.matchAll(/\| (area_\w+) \| ([^|]+) \|/g)].forEach(m => { if (!(m[1] in campos)) campos[m[1]] = m[2].trim(); });
+      const med = b.match(/\| medidas_lados \| ([^|]+) \|/), dono = b.match(/\nÁrea do terreno é do: ([^\n]+)/);
+      return { arq: h[1].trim(), tipo: h[2].trim().toLowerCase(), campos, medidas: med ? med[1].trim() : '', dono: dono ? dono[1].trim() : '' };
+    }).filter(Boolean);
     return c;
   }
   function lerConvocacao(txt) {
@@ -138,6 +145,38 @@
   }
   const nrm = t => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/\s+/).filter(Boolean).join(' ');
   function numBr(v) { const t = String(v ?? '').trim().replace(/−/g, '-').replace(/–/g, '-').replace(/\./g, '').replace(',', '.'); if (!/^-?\d+(\.\d+)?$/.test(t)) return null; return parseFloat(t); }
+  // área lida de um documento: "11.072,56m²", "0023579", "99.30m²". Sem como saber milhar ou decimal ("14.475.670", "1.017"): NaN
+  function areaNum(t) {
+    const m = s(t).match(/^\s*(\d[\d.,]*)/); if (!m) return NaN;
+    let x = m[1].replace(/[.,]+$/, '');
+    if (x.includes(',')) x = x.replace(/\./g, '').replace(',', '.');
+    else if ((x.match(/\./g) || []).length > 1 || /^\d{1,3}\.\d{3}$/.test(x)) return NaN;
+    const n = parseFloat(x); return n > 0 ? n : NaN;
+  }
+  // área do terreno pelas medidas da matrícula (Daniel, 20/12/2026: calcular e avisar). Só quadriláteros: frente, fundos e os dois lados.
+  // Retângulo: frente x lado (exata). Lados diferentes: média dos opostos (aproximada). Curvas, segmentos e polígonos: não calcula.
+  function areaPelasMedidas(texto) {
+    // os trechos entre parênteses detalham segmentos de um lado já totalizado: saem da conta
+    let t = s(texto).replace(/uso exclusivo[\s\S]*$/i, '').replace(/\([^)]*\)/g, ' ');
+    if (!t || /pol[ií]gono|per[ií]metro|\bponto/i.test(t)) return null;
+    const re = /(\d+(?:[.,]\d+)?)\s*(?:m|ms|metros)\b(?![²2])/gi, toks = [];
+    let m; while ((m = re.exec(t))) toks.push({ v: areaNum(m[1]), ini: m.index, fim: re.lastIndex });
+    if (toks.length < 2 || toks.length > 4) return null;
+    const L = {}, por = (k, v) => { if (L[k] != null && L[k] !== v) L.erro = true; L[k] = v; };
+    toks.forEach((k, i) => {
+      const depois = t.slice(k.fim, i + 1 < toks.length ? toks[i + 1].ini : t.length).split(/[;,:]|\.\s/)[0].toLowerCase();
+      const antes = t.slice(i ? toks[i - 1].fim : 0, k.ini).split(/[;]/).pop().toLowerCase();
+      const lado = w => /frente e (de )?fundos/.test(w) ? 'ff' : /ambos/.test(w) ? 'ld' : /direit/.test(w) ? 'dir' : /esquerd/.test(w) ? 'esq' : /fundo/.test(w) ? 'fun' : /frente|largura/.test(w) ? 'fre' : '';
+      const q = lado(depois) || lado(antes);
+      if (q === 'ff') { por('fre', k.v); por('fun', k.v); } else if (q === 'ld') { por('dir', k.v); por('esq', k.v); } else if (q) por(q, k.v); else L.erro = true;
+    });
+    if (/igual largura nos fundos/i.test(t) && L.fre && L.fun == null) L.fun = L.fre;
+    if (L.erro || !['fre', 'fun', 'dir', 'esq'].every(k => L[k] > 0)) return null;
+    const exata = L.fre === L.fun && L.dir === L.esq && !/curva|segment|quebrada|mista/i.test(t);
+    const v = Math.round((L.fre + L.fun) / 2 * (L.dir + L.esq) / 2 * 100) / 100;
+    const f = x => fmtBR(x);
+    return { v, exata, conta: exata ? `calculada a partir das medidas constantes na matrícula (${f(L.fre)} m x ${f(L.dir)} m)` : `estimada a partir das medidas constantes na matrícula (frente ${f(L.fre)} m, fundos ${f(L.fun)} m, laterais ${f(L.dir)} m e ${f(L.esq)} m)` };
+  }
   function br(x, casas = 2) {
     const neg = x < 0; const [i, d] = Math.abs(x).toFixed(casas).split('.');
     return (neg ? '-' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (casas ? ',' + d : '');
@@ -653,13 +692,43 @@
 
     if (conf._fracaoConferir) pend.push('Fração ideal: ' + conf._fracaoConferir);
     // terreno: vale o formulário; em branco, o que a matrícula diz (valor calculado pelos agentes não entra)
-    const daMatricula = [];
-    const terreno = (doForm, id, rotulo) => {
-      const v = numBR(doForm); if (v) return String(v);
-      const c = ((pay1 || {}).campos || []).find(x => x.id === id), n = c && !/CALCULADO/.test(s(c.obs || c.observacao) + s(c.origem).toUpperCase()) ? numBR(s(c.valor)) : NaN;
-      if (!n) return '';
-      daMatricula.push(rotulo + ' ' + s(c.valor)); return String(n);
+    const daMatricula = [], infoAreas = [];   // áreas que não vieram escritas no formulário nem na etapa 1: vão como informação no laudo (Daniel, 20/12/2026)
+    const maiusc = t => t.charAt(0).toUpperCase() + t.slice(1);
+    // área achada direto nos documentos lidos (simil_conferencia.md): matrícula primeiro, depois outros (laudo anterior), depois IPTU
+    const docArea = (campos, tipos, aceita) => {
+      for (const t of tipos) for (const b of conf._areas || []) {
+        if (!b.tipo.startsWith(t)) continue;
+        for (const k of campos) { const v = areaNum(b.campos[k]); if (v && (!aceita || aceita(v, b))) return { v, arq: b.arq, tipo: b.tipo, campo: k }; }
+      }
+      return null;
     };
+    const terreno = (doForm, id, rotulo, doDoc) => {
+      const v = numBR(doForm);
+      if (v) {   // o formulário pode ter recebido uma área calculada (releitura de 20/12/2026): o aviso continua indo para o laudo
+        const r = doDoc && doDoc(); if (r && r.calc && Math.abs(r.v - v) < 0.01) infoAreas.push(`${maiusc(rotulo)} de ${fmtBR(r.v)} m² ${r.conta}.`);
+        return String(v);
+      }
+      const c = ((pay1 || {}).campos || []).find(x => x.id === id), n = c && !/CALCULADO/.test(s(c.obs || c.observacao) + s(c.origem).toUpperCase()) ? numBR(s(c.valor)) : NaN;
+      if (n) { daMatricula.push(rotulo + ' ' + s(c.valor)); return String(n); }
+      const r = doDoc && doDoc(); if (!r) return '';
+      if (r.calc) infoAreas.push(`${maiusc(rotulo)} de ${fmtBR(r.v)} m² ${r.conta}.`);   // Daniel: só avisar quando a área for calculada
+      return String(r.v);
+    };
+    // sem a área escrita em documento nenhum: calcula pelas medidas do lote no documento (matrícula primeiro)
+    const pelasMedidas = doDono => {
+      for (const t of ['matricula', 'outro']) for (const b of conf._areas || []) {
+        if (!b.tipo.startsWith(t) || !b.medidas || !doDono(b.dono)) continue;
+        const a = areaPelasMedidas(b.medidas); if (a) return { v: a.v, calc: true, conta: t === 'matricula' ? a.conta : a.conta.replace('na matrícula', 'no documento ' + b.arq), arq: b.arq };
+      }
+      return null;
+    };
+    const ehCondominio = dono => /pr[eé]dio|condom/i.test(dono), ehDaUnidade = dono => !dono || /pr[oó]pria unidade|unidade/i.test(dono) && !/condom/i.test(dono);
+    // casa em condomínio: fração ideal menor que 1, ou a matrícula separa o terreno do condomínio do da casa
+    const fr = parseFloat(conf._fracao);
+    const emCondominio = (fr > 0 && fr < 0.999) || (conf._areas || []).some(b => { const a = areaNum(b.campos.area_terreno_condominio_m2), p = areaNum(b.campos.area_terreno_privativo_m2); return a && p && a > p; });
+    const terrenoPredio = () => docArea(['area_terreno_condominio_m2', 'area_terreno_m2'], ['matricula', 'outro', 'iptu'], (v, b) => v >= 20 && v !== areaNum(b.campos.area_construida_m2)) || pelasMedidas(dono => !dono || ehCondominio(dono));
+    const terrenoCondCasa = () => emCondominio ? (docArea(['area_terreno_condominio_m2', 'area_terreno_m2'], ['matricula', 'outro'], (v, b) => v !== areaNum(b.campos.area_terreno_privativo_m2)) || pelasMedidas(ehCondominio)) : null;
+    const terrenoCasa = () => docArea(['area_terreno_privativo_m2'], ['matricula', 'outro', 'iptu']) || (emCondominio ? null : docArea(['area_terreno_m2'], ['matricula', 'outro', 'iptu']) || pelasMedidas(ehDaUnidade));
 
     const semTotal = !conf._areaTotal && conf._areaConstruida;
     if (semTotal && ficha === 'isolada') pend.push('Área: os documentos só trazem a área construída, ' + conf._areaConstruida + ' m². Confira.');
@@ -677,19 +746,40 @@
         ed_subsolos: s(d.pavSubsolo), ed_terreos: s(d.pavTerreo), ed_mezaninos: s(d.pavMezanino), ed_sobrelojas: s(d.pavSobreloja), ed_outros_pav: s(d.pavSuperiores), ed_coberturas: s(d.pavCobertura),
         ed_localizacao: s(d.implantacao), ed_vista: s(d.vista), ed_orientacao: s(d.orientacao),
         vagasCob: s(d.vagasCobertas), vagasDesc: s(d.vagasDescobertas),
-        ter_unidade_area: terreno(d.terrenoArea, 'terreno_area', 'área do terreno da unidade'), ter_unidade_testada: terreno(d.terrenoTestada, 'terreno_testada', 'testada da unidade'),
+        ter_unidade_area: terreno(d.terrenoArea, 'terreno_area', 'área do terreno da unidade', terrenoCasa), ter_unidade_testada: terreno(d.terrenoTestada, 'terreno_testada', 'testada da unidade'),
         ter_unidade_posicao: s(d.terrenoPosicao), ter_unidade_greide: s(d.terrenoCota), ter_unidade_formato: s(d.terrenoFormato), ter_unidade_inclinacao: s(d.terrenoInclinacao),
         ter_unidade_cercamento: s(d.terrenoCercamento), ter_unidade_frente: s(d.terrenoCercFrente), ter_unidade_laterais: s(d.terrenoCercLateral), ter_unidade_vocacao: s(d.terrenoVocacao),
         posicaoTerreno: s(d.terrenoPosicao), cota: s(d.terrenoCota),
         cercamento: s(d.terrenoCercamento), cercaFrente: s(d.terrenoCercFrente), cercaLF: s(d.terrenoCercLateral),
         conservacaoEmp: s(d.empConservacao), controle: s(d.empControleAcesso), infraEmp: (V.infra_empreendimento || []).join(', '), ocupTerreno: (V.ocupacao_terreno || []).join(', '),
         nPredios: s(d.empNrPredios), totalUnidades: s(d.empTotalUnidades), padraoEmp: s(d.empPadrao),
-        areaTerreno: terreno(d.empArea, 'emp_area', 'área do terreno do condomínio'), testada: terreno(d.empTestada, 'emp_testada', 'testada do terreno do condomínio')
+        areaTerreno: terreno(d.empArea, 'emp_area', 'área do terreno do condomínio', terrenoCondCasa), testada: terreno(d.empTestada, 'emp_testada', 'testada do terreno do condomínio')
       });
+      // casa em condomínio sem a área do lote da casa em documento: terreno do condomínio x fração ideal (Daniel, 20/12/2026)
+      const loteFr = emCondominio && numBR(st.areaTerreno) && fr > 0 ? Math.round(Number(st.areaTerreno) * fr * 100) / 100 : 0;
+      if (loteFr && (!st.ter_unidade_area || (Math.abs(Number(st.ter_unidade_area) - loteFr) < 0.01 && !docArea(['area_terreno_privativo_m2'], ['matricula', 'outro', 'iptu'])))) {
+        const v = loteFr;
+        st.ter_unidade_area = String(v);
+        infoAreas.push(`Área do terreno da unidade de ${fmtBR(v)} m² calculada pela fração ideal (${String(fr).replace('.', ',')}) sobre a área do terreno do condomínio (${fmtBR(Number(st.areaTerreno))} m²).`);
+      }
       if (/condom/i.test(s(d.insercao)) || s(d.empConservacao)) pend.push('Casa em condomínio: confira no formulário os dados do empreendimento (nº de prédios, total de unidades, padrão, área e testada do terreno).');
       pend.push('Lados do terreno: preencher na ficha.');
     } else if (ficha === 'predio') {
-      const priv = numBr(p1('privUnidadeAverb')), comA = numBr(p1('comunsAverbada'));
+      let priv = numBr(p1('privUnidadeAverb')), comA = numBr(p1('comunsAverbada'));
+      // sem a área no payload da etapa 1: o que os documentos dizem (matrícula, depois laudo anterior, depois IPTU)
+      if (priv == null) {
+        const r = docArea(['area_privativa_m2', 'area_construida_m2'], ['matricula', 'outro', 'iptu']);
+        if (r) priv = r.v;
+      }
+      if (comA == null) {
+        const r = docArea(['area_comum_m2'], ['matricula']);
+        if (r) comA = r.v;
+        else {
+          const m = (conf._areas || []).find(b => b.tipo.startsWith('matricula') && areaNum(b.campos.area_total_m2) && priv != null && areaNum(b.campos.area_total_m2) > priv);
+          // Daniel (21/12/2026): sem a comum escrita, ela é a diferença entre a total e a privativa da matrícula, avisada no laudo
+          if (m) { const tot = areaNum(m.campos.area_total_m2); comA = Math.round((tot - priv) * 100) / 100; infoAreas.push(`Área comum de ${fmtBR(comA)} m² calculada pela diferença entre a área total (${fmtBR(tot)} m²) e a área privativa (${fmtBR(priv)} m²) constantes na matrícula.`); }
+        }
+      }
       st = Object.assign({}, comuns, {
         categoria: /sala/i.test(V.tipologia) ? 'Sala comercial' : /loja/i.test(V.tipologia) ? 'Loja em prédio' : /vaga/i.test(V.tipologia) ? 'Vaga de garagem autônoma' : 'Apartamento',
         uso: s(d.uso), posicaoFisica: s(d.posicaoFisica), andar: s(d.andar), qtdAndar: s(d.unidadesAndar),
@@ -704,7 +794,7 @@
         cercaFrente: s(d.empCercFrente), cercaLF: s(d.empCercLateral),
         conservacaoEmp: s(d.empConservacao), posicaoTerreno: s(d.empPosicao), cota: s(d.empCota),
         condominio: s(d.condominioValor), nPredios: s(d.empNrPredios), totalUnidades: s(d.empTotalUnidades), padraoEmp: s(d.empPadrao),
-        areaTerreno: terreno(d.empArea, 'emp_area', 'área do terreno do condomínio'), testada: terreno(d.empTestada, 'emp_testada', 'testada do terreno do condomínio'),
+        areaTerreno: terreno(d.empArea, 'emp_area', 'área do terreno do condomínio', terrenoPredio), testada: terreno(d.empTestada, 'emp_testada', 'testada do terreno do condomínio'),
         ocupacaoTerreo: (V.ocupacao_terreo || []).join(', '), ocupTerreno: (V.ocupacao_terreno || []).join(', '), infraEmp: (V.infra_empreendimento || []).join(', '),
         // regra do Daniel (12/12/2026): o que não é atestado (pisos/paredes "Outros") vale também para a circulação e a cobertura
         pisoCirculacao: s(d.circulacaoPiso) || (/^outros/i.test(s(d.pisoSecas)) ? s(d.pisoSecas) : ''),
@@ -713,7 +803,7 @@
       });
       const faltaEmp = [['nº de prédios', st.nPredios], ['total de unidades', st.totalUnidades], ['padrão do empreendimento', st.padraoEmp], ['área do terreno', st.areaTerreno], ['testada', st.testada], ['cercamento frente', st.cercaFrente], ['cercamento laterais/fundos', st.cercaLF]].filter(([, v]) => !v).map(([r]) => r);
       if (faltaEmp.length) pend.push('Empreendimento/terreno sem resposta no formulário de vistoria: ' + faltaEmp.join(', ') + '. Preencher no formulário (ou na ficha).');
-      if (priv == null) pend.push('Área privativa averbada: ' + (pay1 ? 'a leitura da matrícula pelos agentes não trouxe a área' : 'sem o payload da etapa 1') + ', ficou em branco.' + (conf._areaConstruida ? ' Área construída nos documentos: ' + conf._areaConstruida + ' m².' : ''));
+      if (priv == null) pend.push('Área privativa averbada: nenhum documento lido traz a área da unidade, ficou em branco.');
       if (!st.condominio) pend.push('Taxa de condomínio: sem valor no formulário de vistoria.');
       if (!st.fracao) pend.push('Fração ideal não encontrada nos documentos.');
     } else {
@@ -734,6 +824,7 @@
     if (ficha !== 'lai') {
       const nat = naoAtestados(ficha, st);
       if (nat.length) st.informacoes = [nat.join('\n'), st.informacoes].filter(Boolean).join('\n\n');
+      if (infoAreas.length) st.informacoes = [st.informacoes, infoAreas.join('\n')].filter(Boolean).join('\n\n');
     }
     const fotos = (V.fotos || []).slice().sort((a, b) => (a.ordem || 0) - (b.ordem || 0)).map(f => ({ nome: f.nome, legenda: [f.legenda, f.descricao].filter(Boolean).join(' ') }));
     if (!fotos.length) pend.push('A vistoria não tem fotos selecionadas.');
