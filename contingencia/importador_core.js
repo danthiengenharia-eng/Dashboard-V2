@@ -494,10 +494,24 @@
     pontos = (pontos || []).filter(p => p && -35 < p[0] && p[0] < 6 && -75 < p[1] && p[1] < -30);
     if (!pontos.length) return null;
     const med = a => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
-    const c = [med(pontos.map(p => p[0])), med(pontos.map(p => p[1]))];
     const m = (a, b) => Math.hypot((a[0] - b[0]) * 111000, (a[1] - b[1]) * 111000 * Math.cos(a[0] * Math.PI / 180));
-    const d = pontos.map(p => m(c, p)).sort((x, y) => x - y);
-    return { lat: Math.round(c[0] * 1e6) / 1e6, lon: Math.round(c[1] * 1e6) / 1e6, fotos: pontos.length, espalhamento_m: Math.round(d[Math.floor(0.9 * (d.length - 1))]) };
+    const ponto = ps => {
+      const c = [med(ps.map(p => p[0])), med(ps.map(p => p[1]))];
+      const d = ps.map(p => m(c, p)).sort((x, y) => x - y);
+      return { lat: Math.round(c[0] * 1e6) / 1e6, lon: Math.round(c[1] * 1e6) / 1e6, fotos: ps.length, espalhamento_m: Math.round(d[Math.floor(0.9 * (d.length - 1))]) };
+    };
+    const todas = ponto(pontos);
+    if (todas.espalhamento_m <= ESPALHAMENTO_MAX_M || pontos.length < 4) return todas;
+    // fotos em dois (ou mais) locais, ex. portaria e bloco do condomínio: usa o grupo com mais fotos (Daniel, 21/12/2026)
+    const raio = ESPALHAMENTO_MAX_M / 2;
+    let grupo = [];
+    for (const sem of pontos) { const g = pontos.filter(p => m(sem, p) <= raio); if (g.length > grupo.length) grupo = g; }
+    const resto = pontos.filter(p => !grupo.includes(p));
+    if (grupo.length < 3 || !resto.length) return todas;
+    const g = ponto(grupo);
+    if (g.espalhamento_m > ESPALHAMENTO_MAX_M) return todas;
+    const r = ponto(resto);
+    return Object.assign(g, { grupoMaior: true, total: pontos.length, outros: resto.length, outrosDist_m: Math.round(m([g.lat, g.lon], [r.lat, r.lon])), outrosLat: r.lat, outrosLon: r.lon });
   }
   function gms(x) { const a = Math.abs(x); let g = Math.floor(a), mi = Math.floor((a - g) * 60), se = Math.round(((a - g) * 60 - mi) * 60 * 100) / 100; if (se >= 60) { se = 0; mi++; } if (mi >= 60) { mi = 0; g++; } return [g, mi, se]; }
 
@@ -645,7 +659,7 @@
     if (gps && gps.espalhamento_m <= ESPALHAMENTO_MAX_M) {
       const [ag, am, as] = gms(gps.lat), [og, om, os] = gms(gps.lon);
       Object.assign(comuns, { lat: String(gps.lat), lon: String(gps.lon), latHem: gps.lat < 0 ? 'Sul' : 'Norte', latGraus: String(ag), latMin: String(am), latSeg: String(as), lonGraus: String(og), lonMin: String(om), lonSeg: String(os), datum: 'WGS84' });
-      pend.push(gps.doModelo ? 'Coordenadas: as da ficha do agente de modelos.' : `Coordenadas: mediana do GPS de ${gps.fotos} fotos (90% delas a até ${gps.espalhamento_m} m do ponto). Datum WGS84, o do GPS das fotos.` + (adj ? ' Imóvel adjudicado: confira se o ponto bate com o endereço.' : ''));
+      pend.push(gps.doModelo ? 'Coordenadas: as da ficha do agente de modelos.' : gps.grupoMaior ? `Coordenadas: as fotos ficaram em dois locais; usada a mediana do grupo com mais fotos (${gps.fotos} de ${gps.total}, 90% delas a até ${gps.espalhamento_m} m do ponto). As outras ${gps.outros} ficam a ${gps.outrosDist_m} m (${gps.outrosLat}; ${gps.outrosLon}). Datum WGS84. Confira.` + (adj ? ' Imóvel adjudicado: confira se o ponto bate com o endereço.' : '') : `Coordenadas: mediana do GPS de ${gps.fotos} fotos (90% delas a até ${gps.espalhamento_m} m do ponto). Datum WGS84, o do GPS das fotos.` + (adj ? ' Imóvel adjudicado: confira se o ponto bate com o endereço.' : ''));
     } else if (gps) pend.push(`Coordenadas: as fotos se espalham ${gps.espalhamento_m} m (limite ${ESPALHAMENTO_MAX_M} m), ponto não confiável. Mediana ${gps.lat}; ${gps.lon}. Confira e preencha na ficha.`);
     else if (adj) pend.push('Coordenadas: imóvel adjudicado, o ponto vem do ENDEREÇO (o GPS das fotos não vale). Preencha na ficha.');
     else pend.push('Coordenadas: as fotos não têm GPS. Preencha na ficha (ex.: pelo carimbo da selfie).');
