@@ -776,7 +776,8 @@
         if (r) comA = r.v;
         else {
           const m = (conf._areas || []).find(b => b.tipo.startsWith('matricula') && areaNum(b.campos.area_total_m2) && priv != null && areaNum(b.campos.area_total_m2) > priv);
-          if (m) pend.push(`Área comum averbada: em branco. A matrícula (${m.arq}) traz área total ${fmtBR(areaNum(m.campos.area_total_m2))} m² e a privativa é ${fmtBR(priv)} m² (diferença ${fmtBR(areaNum(m.campos.area_total_m2) - priv)} m²). Confira se a diferença é a área comum.`);
+          // Daniel (21/12/2026): sem a comum escrita, ela é a diferença entre a total e a privativa da matrícula, avisada no laudo
+          if (m) { const tot = areaNum(m.campos.area_total_m2); comA = Math.round((tot - priv) * 100) / 100; infoAreas.push(`Área comum de ${fmtBR(comA)} m² calculada pela diferença entre a área total (${fmtBR(tot)} m²) e a área privativa (${fmtBR(priv)} m²) constantes na matrícula.`); }
         }
       }
       st = Object.assign({}, comuns, {
