@@ -777,7 +777,11 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
       return null;
     };
     const terreno = (doForm, id, rotulo, doDoc) => {
-      const v = numBR(doForm); if (v) return String(v);
+      const v = numBR(doForm);
+      if (v) {   // o formulário pode ter recebido uma área calculada (releitura de 20/12/2026): o aviso continua indo para o laudo
+        const r = doDoc && doDoc(); if (r && r.calc && Math.abs(r.v - v) < 0.01) infoAreas.push(`${maiusc(rotulo)} de ${fmtBR(r.v)} m² ${r.conta}.`);
+        return String(v);
+      }
       const c = ((pay1 || {}).campos || []).find(x => x.id === id), n = c && !/CALCULADO/.test(s(c.obs || c.observacao) + s(c.origem).toUpperCase()) ? numBR(s(c.valor)) : NaN;
       if (n) { daMatricula.push(rotulo + ' ' + s(c.valor)); return String(n); }
       const r = doDoc && doDoc(); if (!r) return '';
@@ -826,8 +830,9 @@ ul.pend{margin:6px 0 0;padding-left:20px;font-size:13px}ul.pend li{margin:4px 0}
         areaTerreno: terreno(d.empArea, 'emp_area', 'área do terreno do condomínio', terrenoCondCasa), testada: terreno(d.empTestada, 'emp_testada', 'testada do terreno do condomínio')
       });
       // casa em condomínio sem a área do lote da casa em documento: terreno do condomínio x fração ideal (Daniel, 20/12/2026)
-      if (!st.ter_unidade_area && emCondominio && numBR(st.areaTerreno) && fr > 0) {
-        const v = Math.round(Number(st.areaTerreno) * fr * 100) / 100;
+      const loteFr = emCondominio && numBR(st.areaTerreno) && fr > 0 ? Math.round(Number(st.areaTerreno) * fr * 100) / 100 : 0;
+      if (loteFr && (!st.ter_unidade_area || (Math.abs(Number(st.ter_unidade_area) - loteFr) < 0.01 && !docArea(['area_terreno_privativo_m2'], ['matricula', 'outro', 'iptu'])))) {
+        const v = loteFr;
         st.ter_unidade_area = String(v);
         infoAreas.push(`Área do terreno da unidade de ${fmtBR(v)} m² calculada pela fração ideal (${String(fr).replace('.', ',')}) sobre a área do terreno do condomínio (${fmtBR(Number(st.areaTerreno))} m²).`);
       }
