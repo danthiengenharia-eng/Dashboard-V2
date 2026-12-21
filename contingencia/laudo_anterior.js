@@ -301,11 +301,11 @@
   }
 
   // ---------- laudo -> dados do formulário de vistoria ----------
-  // Regras de adjudicada que valem por cima do laudo (prática do Daniel nos formulários de 11/2026 e memória dos agentes):
+  // Regras de adjudicada que valem por cima do laudo (confirmadas pelo Daniel em 21/12/2026). Acompanhante fica em branco: não há comprovante.
   const ADJ = {
-    tipoVistoria: 'Somente Externa', ocupacao: 'Não Constatado',
+    tipoVistoria: 'Somente Externa', ocupacao: 'Não Constatado', acompanhante: '', acompanhanteTratamento: '', horaInicio: '', horaFim: '',
     pisosMolhadas: 'Outros, Vide Inform. Compl.', paredesMolhadas: 'Outros, Vide Inform. Compl.', pisoSecas: 'Outros, Vide Inform. Compl.',
-    patEstabilidade: 'Aparentemente Não Possui, Vide Informações Complementares', patHabitabilidade: 'Aparentemente Não Possui, Vide Informações Complementares',
+    patEstabilidade: 'Aparentemente Possui', patHabitabilidade: 'Aparentemente Possui',   // Daniel 21/12/2026: já são imóveis do banco
     performancePercebida: 'Sem Destaque', nivelOferta: 'Sem Destaque', liquidezInferida: 'Sem Destaque', estadoConservacao: 'Regular (reparos simples)'
   };
 

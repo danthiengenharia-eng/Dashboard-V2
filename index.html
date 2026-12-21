@@ -11724,7 +11724,7 @@ async function _uploadFotoParaDrive(file, nome, folderId, barId, onProgress){
     const lista = itens => itens && itens.length ? h('ul', { class: 'sv-nota', style: 'margin:6px 0 0;padding-left:18px' }, itens.map(t => h('li', null, t))) : null;
     const de = la.arquivo ? ' (' + la.arquivo + (la.data ? ', ' + la.data : '') + ')' : '';
     if (la.estado === 'preenchido') return h('div', { class: 'sv-aviso-lai' }, h('b', null, 'Preenchido pelo laudo anterior' + de),
-      h('div', { class: 'sv-nota', style: 'margin-top:4px' }, 'Imóvel adjudicado e laudo anterior compatível com a matrícula: ' + la.ok.join('; ') + '. Por cima do laudo valem as regras de adjudicada: vistoria somente externa, ocupação não constatada, pisos e paredes molhadas "Outros", estabilidade e habitabilidade "Não Possui, Vide Inf.", mercado sem destaque e conservação regular. Confira, escolha as fotos e salve.'), lista(la.avisos));
+      h('div', { class: 'sv-nota', style: 'margin-top:4px' }, 'Imóvel adjudicado e laudo anterior compatível com a matrícula: ' + la.ok.join('; ') + '. Por cima do laudo valem as regras de adjudicada: vistoria somente externa, ocupação não constatada, pisos e paredes molhadas "Outros", estabilidade e habitabilidade "Aparentemente Possui", mercado sem destaque, conservação regular e sem acompanhante. Confira, escolha as fotos e salve.'), lista(la.avisos));
     if (la.estado === 'incompativel') {
       const caixa = h('div', { class: 'sv-aviso-lai', style: 'border-color:#f59e0b' }, h('b', null, 'Laudo anterior' + de + ' não bate com a matrícula: preencha o formulário'), lista(la.motivos));
       const bt = h('button', { type: 'button', class: 'sv-mini', style: 'margin-top:8px' }, 'Preencher pelo laudo mesmo assim');
