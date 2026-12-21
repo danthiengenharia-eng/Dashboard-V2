@@ -198,7 +198,7 @@
     laudo.numero = (itens.find(i => /^\d{4}\.\d{4}\.\d{9}\/\d{4}\./.test(i.s)) || {}).s || '';
     return laudo;
   }
-  const ROTULOS = [/^(Vistoria|Data da|Data da Vistoria|Ocupação|Uso|Uso da Unidade|Teto|Cobertura|Posição Física|Andar|Qtd Unidades no|Orientação Solar|Vista|Vista Panorâmica|Nº pav\. da Unidade|Unidade Cobertura\?|Taxa de Condomínio|Fração Ideal|Paredes|Acabamentos|Padrão de Acabamento|Estado de Conservação|Pisos|Pisos Secos|Pisos Molhados|Paredes Molhadas|Paredes Internas|Áreas Molhadas|Áreas Secas|Locação no|Terreno|Total|\(R\$\)|Total Cobertas|Total Descobertas|Vagas de Garagem Definidas|Livres|Independentes|Livres \/|Bloqueadas\/Bloqu|eantes|Bloqueadas\/Bloqueantes|Total Geral|Nº de Vagas Cobertas|Nº de Vagas Descobertas|Qtd Pavimentos da Unidade|Idade Estimada \(Anos\))$/];
+  const ROTULOS = [/^(Latitude|Longitude|Longitude Oeste|Hemisfério|Graus|Min|Seg|Datum|CEP|Cad\. Municipal|Finalidade|Objetivo|Interessado|Vistoria|Data da|Data da Vistoria|Ocupação|Uso|Uso da Unidade|Teto|Cobertura|Posição Física|Andar|Qtd Unidades no|Orientação Solar|Vista|Vista Panorâmica|Nº pav\. da Unidade|Unidade Cobertura\?|Taxa de Condomínio|Fração Ideal|Paredes|Acabamentos|Padrão de Acabamento|Estado de Conservação|Pisos|Pisos Secos|Pisos Molhados|Paredes Molhadas|Paredes Internas|Áreas Molhadas|Áreas Secas|Locação no|Terreno|Total|\(R\$\)|Total Cobertas|Total Descobertas|Vagas de Garagem Definidas|Livres|Independentes|Livres \/|Bloqueadas\/Bloqu|eantes|Bloqueadas\/Bloqueantes|Total Geral|Nº de Vagas Cobertas|Nº de Vagas Descobertas|Qtd Pavimentos da Unidade|Idade Estimada \(Anos\))$/];
 
   // ---------- opções do formulário ----------
   function opcao(valor, opcoes) {
@@ -277,7 +277,12 @@
     // 4) unidade (apto, casa, bloco)
     const uL = unidadeDe(complL), uM = unidadeDe([M.complemento, M.bloco].filter(Boolean).join(' '));
     if (uL.length && uM.length) {
-      const todos = uM.every(x => uL.includes(x)) || uL.every(x => uM.includes(x));
+      // nº da unidade (1º número depois de unidade/apto/casa...) e torre/bloco, quando os dois lados trazem
+      const principal = t => { const m = nrm(t).match(/(?:unidade|apto|apt|apartamento|ap|casa|sala|loja)\.?\s*(?:n[ºo°]\.?\s*)?0*(\d+)/); return m ? m[1] : ''; };
+      const torre = t => { const m = nrm(t).match(/(?:torre|bloco|bl|blc)\.?\s*(?:n[ºo°]\.?\s*)?0*([0-9a-z]+)/); return m ? m[1] : ''; };
+      const textoM = [M.complemento, M.bloco].filter(Boolean).join(' ');
+      const pL = principal(complL), pM = principal(textoM), tL = torre(complL), tM = torre(textoM);
+      const todos = pL && pM ? pL === pM && (!tL || !tM || tL === tM) : (uM.every(x => uL.includes(x)) || uL.every(x => uM.includes(x)));
       if (todos) ok.push(`unidade confere (${complL} × ${[M.complemento, M.bloco].filter(Boolean).join(' ')})`);
       else motivos.push(`unidade diferente: laudo "${complL}", matrícula "${[M.complemento, M.bloco].filter(Boolean).join(' ')}"`);
     }
@@ -399,5 +404,56 @@
     return out;
   }
 
-  root.LaudoAnterior = { itensDoPdf, ler, comparar, paraFormulario, opcao, faixaParaAnos, ADJ };
+  // ---------- decisão única (dashboard e Mac usam a mesma) ----------
+  // laudos: [{ arquivo, itens }] dos PDFs de "02 - Documentos"; devolve o laudo mais recente, a comparação e os dados do formulário
+  function decidir({ laudos, conferencia, tipologia, spec }) {
+    const lidos = [], semTexto = [];
+    (laudos || []).forEach(x => { const L = ler(x.itens); if (L) { L.arquivo = x.arquivo; lidos.push(L); } else if (!(x.itens || []).length && /laudo|^LA\d/i.test(x.arquivo)) semTexto.push(x.arquivo); });
+    if (!lidos.length) return { estado: 'sem_laudo', semTexto };
+    const data = L => { const m = s(L.campos.dataReferencia || L.campos.dataVistoria).match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + m[2] + m[1] : ''; };
+    const L = lidos.sort((a, b) => data(b).localeCompare(data(a)))[0];
+    const tip = tipologia || (L.tipo === 'predio' ? 'apartamento' : 'casa');
+    const cmp = comparar(L, conferencia, tip);
+    const base = { arquivo: L.arquivo, data: L.campos.dataReferencia || L.campos.dataVistoria || '', numero: L.numero, ok: cmp.ok, motivos: cmp.motivos, tipologia: tip };
+    if (!spec) return Object.assign({ estado: cmp.compativel ? 'compativel' : 'incompativel', avisos: cmp.avisos }, base);
+    const f = paraFormulario(L, spec, cmp);
+    const r = Object.assign({ dados: f.dados, grupos: f.grupos, origem: f.origem }, base, { avisos: cmp.avisos.concat(f.avisos) });
+    r.estado = cmp.compativel ? 'preenchido' : 'incompativel';
+    if (!cmp.compativel) { r.seQuiser = { dados: f.dados, grupos: f.grupos }; delete r.dados; delete r.grupos; }
+    return r;
+  }
+
+  // fotos da adjudicada, como o Daniel faz (11/2026): Fachada primeiro, depois Rua de Acesso; até 6
+  function fotosAdjudicada(nomes) {
+    const jpg = (nomes || []).filter(n => /\.jpe?g$/i.test(n)).sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+    const fach = jpg.filter(n => /fachada/i.test(n)), rua = jpg.filter(n => /rua|acesso|logradouro/i.test(n) && !fach.includes(n));
+    const resto = jpg.filter(n => !fach.includes(n) && !rua.includes(n));
+    const conta = {};
+    return [...fach.map(n => [n, 'Fachada']), ...rua.map(n => [n, 'Rua de Acesso']), ...resto.map((n, k) => [n, !fach.length && k === 0 ? 'Fachada' : 'Rua de Acesso'])]
+      .slice(0, 6).map(([nome, legenda], i) => { conta[legenda] = (conta[legenda] || 0) + 1; return { ordem: i + 1, nome, legenda, descricao: String(conta[legenda]).padStart(2, '0') }; });
+  }
+
+  // simil_vistoria.json da adjudicada: novo, ou o que já existe completado. Do formulário salvo fica tudo o que ele marcou
+  // (e as fotos); o laudo só preenche o que está em branco. As regras de adjudicada valem por cima dos dois.
+  function montarVistoria(res, existente, { os, agora, fotos03, spec }) {
+    const ex = existente && existente.dados ? existente : null;
+    const dados = {}, vazio = v => v === undefined || v === null || String(v).trim() === '';
+    (spec.secoes || []).forEach(sc => sc.campos.forEach(c => { if (c.padrao !== undefined && c.padrao !== 'hoje') dados[c.chave] = c.padrao; }));
+    Object.assign(dados, res.dados || {});
+    const mantidos = [];
+    if (ex) Object.entries(ex.dados).forEach(([k, v]) => { if (!vazio(v)) { if (!vazio(dados[k]) && String(dados[k]) !== String(v) && !(k in ADJ)) mantidos.push(k); dados[k] = v; } });
+    Object.entries(ADJ).forEach(([k, v]) => { if ((spec.secoes || []).some(sc => sc.campos.some(c => c.chave === k))) dados[k] = v; });
+    if (vazio(dados.dataVistoria)) dados.dataVistoria = s(agora).slice(0, 10);
+    const grupos = Object.keys(spec).filter(g => spec[g] && Array.isArray(spec[g].multi));
+    const out = { versao: 1, atualizado_em: agora, os: (ex && ex.os) || os, tipologia: res.tipologia, variante: ex ? ex.variante || null : null, dados };
+    grupos.forEach(g => { out[g] = ex && Array.isArray(ex[g]) && ex[g].length ? ex[g] : (res.grupos || {})[g] || []; });
+    out.requisito_nao_atendido = ex ? !!ex.requisito_nao_atendido : false;
+    out.campos_vistos = [...(spec.secoes || []).flatMap(sc => sc.campos.map(c => c.chave)), ...grupos];
+    out.campos_pendentes = {};
+    out.fotos = ex && Array.isArray(ex.fotos) && ex.fotos.length ? ex.fotos : fotosAdjudicada(fotos03);
+    out.laudo_anterior = { arquivo: res.arquivo, data: res.data, numero: res.numero, ok: res.ok, avisos: res.avisos, gravado_em: agora, completou_formulario_de: ex ? s(ex.atualizado_em) : '' };
+    return { vistoria: out, mantidos };
+  }
+
+  root.LaudoAnterior = { itensDoPdf, ler, comparar, paraFormulario, decidir, montarVistoria, fotosAdjudicada, opcao, faixaParaAnos, ADJ };
 })(typeof window !== 'undefined' ? window : globalThis);
