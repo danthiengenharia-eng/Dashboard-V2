@@ -12015,6 +12015,199 @@ async function _uploadFotoParaDrive(file, nome, folderId, fileId, onProgress){
 
 </script>
 <!-- SIMIL-VISTORIA:FIM -->
+<!-- MEDICAO-OBRA:INICIO — medição da RAE (E401/E005): lê rae_previa.json e grava rae_medicao.json na pasta da OS -->
+<script>
+(function () {
+  const OBRA = /^E-?(401|005)/i, PREVIA = 'rae_previa.json', MEDICAO = 'rae_medicao.json';
+  const h = (tag, at, ...fi) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(at || {})) if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== null && v !== undefined) e.setAttribute(k, v);
+    e.append(...fi.flat().filter(f => f !== null && f !== undefined)); return e;
+  };
+  const num = v => { if (v === null || v === undefined || v === '') return null; const n = Number(String(v).replace(',', '.')); return isFinite(n) ? n : null; };
+  const pct = n => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
+  const curto = n => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  let A = null;                                                  // OS aberta: {r, pasta, id, previa, med, chk, obsAp, obs, salvo, sujo}
+
+  // ---------- cópia no aparelho: na obra pode não haver sinal. Só a medição e os nomes dos serviços, sem dados do proponente ----------
+  const chave = r => 'rae-med-' + String(r.osp || r.os || '').replace(/\D/g, '');
+  const guardar = () => {
+    try {
+      const p = A.previa;
+      localStorage.setItem(chave(A.r), JSON.stringify({ em: A.em, sujo: A.sujo, pasta: A.pasta, id: A.id, corpo: corpo(),
+        previa: p && { servicos: p.servicos, checklist: p.checklist, checklist_campos: p.checklist_campos, dados: { pls_acumulado: (p.dados || {}).pls_acumulado, historico: (p.dados || {}).historico } } }));
+    } catch (e) { console.warn('[medição] sem cópia no aparelho', e); }
+  };
+  const local = r => { try { return JSON.parse(localStorage.getItem(chave(r)) || 'null'); } catch (e) { return null; } };
+
+  async function achar(nome, pasta) {
+    const l = await gapi.client.drive.files.list({ q: "name='" + nome + "' and '" + pasta + "' in parents and trashed=false", fields: 'files(id)', orderBy: 'modifiedTime desc', pageSize: 1, supportsAllDrives: true, includeItemsFromAllDrives: true });
+    const a = (l.result.files || [])[0];
+    if (!a) return null;
+    const c = await gapi.client.drive.files.get({ fileId: a.id, alt: 'media', supportsAllDrives: true });
+    return { id: a.id, dados: typeof c.result === 'object' && c.result ? c.result : JSON.parse(c.body) };
+  }
+  const corpo = () => ({ versao: 1, os: String(A.r.osp || A.r.os || ''), salvo_em: A.em, medicao: A.med, checklist: A.chk, obs_ap: A.obsAp, observacao: A.obs, evolucao: Math.round(total().atual * 100) / 100 });
+
+  async function salvar() {
+    if (!A || A.gravando) return;
+    const aba = A; aba.gravando = true; situacao('Salvando…');
+    const enviado = aba.em;
+    try {
+      if (!AUTH) throw new Error('entre com Google');
+      if (!aba.id) aba.id = (await criarJsonNaPasta(MEDICAO, corpo(), aba.pasta)).id;
+      else {
+        const r = await fetch('https://www.googleapis.com/upload/drive/v3/files/' + aba.id + '?uploadType=media&supportsAllDrives=true', { method: 'PATCH', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(corpo(), null, 1) });
+        if (!r.ok) throw new Error('o Drive respondeu ' + r.status);
+      }
+      if (A !== aba) return;
+      if (aba.em === enviado) aba.sujo = false;                  // mudou enquanto salvava: continua por salvar
+      guardar(); situacao(''); showToast('Medição salva na pasta da OS.');
+    } catch (e) {
+      console.error('[medição]', e);
+      if (A === aba) { guardar(); situacao(''); }
+      showToast('Não consegui salvar no Drive (' + (e.message || e) + '). Ficou guardada neste aparelho.');
+    } finally { aba.gravando = false; }
+  }
+
+  // ---------- contas ----------
+  function total() {
+    let atual = 0, antes = 0, medidos = 0, temAntes = false;
+    const servicos = lista();
+    servicos.forEach(s => {
+      const m = num(A.med[s.ordem]);
+      if (m !== null) { atual += s.incidencia * m / 100; medidos++; }
+      if (num(s.rae) !== null) { antes += s.incidencia * s.rae / 100; temAntes = true; }
+    });
+    // o total aferido no último RAE vale mais que a soma refeita: o peso dos serviços pode ter mudado de lá para cá
+    const oficial = (((A.previa || {}).dados || {}).historico || []).map(e => num(e.aferido)).filter(v => v > 0).pop();
+    if (oficial) { antes = oficial; temAntes = true; }
+    return { atual, antes, temAntes, medidos, de: servicos.length };
+  }
+  const lista = () => ((A.previa || {}).servicos || []).filter(s => num(s.incidencia) > 0);
+
+  function mudou() { A.em = new Date().toISOString(); A.sujo = true; guardar(); resumo(); situacao(''); }
+  function situacao(t) {
+    const e = document.getElementById('mo-sit'); if (!e) return;
+    e.textContent = t || (A.sujo ? 'Guardada neste aparelho. Falta salvar na OS.' : A.em ? 'Salva na OS em ' + new Date(A.em).toLocaleString('pt-BR').slice(0, 17) : 'Nada medido ainda.');
+  }
+  function resumo() {
+    const t = total(), pls = num((A.previa.dados || {}).pls_acumulado), cx = document.getElementById('mo-total');
+    if (!cx) return;
+    const sub = [t.medidos + ' de ' + t.de + ' serviços medidos'];
+    if (t.temAntes) sub.push('medição anterior ' + pct(t.antes));
+    if (t.temAntes && t.medidos === t.de) sub.push('nesta etapa ' + (t.atual - t.antes >= 0 ? '+' : '') + pct(t.atual - t.antes));   // com serviço por medir, a diferença enganaria
+    if (pls !== null) sub.push('PLS declara ' + pct(pls));
+    cx.replaceChildren(h('div', { class: 'mo-rot' }, t.medidos < t.de ? 'Evolução parcial da obra' : 'Evolução estimada da obra'), h('div', { class: 'mo-num' }, pct(t.atual)),
+      h('div', { class: 'mo-barra' }, h('i', { style: 'width:' + Math.min(100, t.atual) + '%' })), h('div', { class: 'sv-nota' }, sub.join(' · ')));
+  }
+
+  function linha(s) {
+    const campo = h('input', { type: 'text', inputmode: 'decimal', class: 'mo-in', 'aria-label': 'Executado em ' + s.grupo + ', em %', placeholder: '%' });
+    const regua = h('input', { type: 'range', min: 0, max: 100, step: 5, class: 'mo-regua', 'aria-label': 'Régua de ' + s.grupo });
+    const aviso = h('div', { class: 'mo-aviso' });
+    const mostrar = () => {
+      const m = num(A.med[s.ordem]), r = num(s.rae);
+      regua.value = m === null ? 0 : m; cx.classList.toggle('mo-ok', m !== null);
+      aviso.textContent = m !== null && r !== null && m < r ? 'Menor que a medição anterior (' + curto(r) + '%).' : '';
+    };
+    const por = (v, doCampo) => {
+      const n = num(v);
+      if (n === null || n < 0 || n > 100) {
+        if (n === null && String(v).trim() === '') delete A.med[s.ordem]; else { aviso.textContent = 'Use um valor de 0 a 100.'; return; }
+      } else A.med[s.ordem] = Math.round(n * 100) / 100;
+      if (!doCampo) campo.value = A.med[s.ordem] === undefined ? '' : curto(A.med[s.ordem]);
+      mostrar(); mudou();
+    };
+    campo.addEventListener('input', () => por(campo.value, true));
+    campo.addEventListener('blur', () => { campo.value = A && num(A.med[s.ordem]) !== null ? curto(A.med[s.ordem]) : ''; if (A) mostrar(); });
+    regua.addEventListener('input', () => por(regua.value));
+    const at = (t, v) => h('button', { type: 'button', class: 'sv-mini', onclick: () => por(v) }, t);
+    const atalhos = [at('0%', 0)];
+    if (num(s.rae) > 0 && num(s.rae) < 100) atalhos.push(at('Anterior ' + curto(s.rae) + '%', s.rae));
+    atalhos.push(at('100%', 100));
+    const info = ['peso ' + curto(s.incidencia) + '%'];
+    if (num(s.rae) !== null) info.push('anterior ' + curto(s.rae) + '%');
+    if (num(s.pls) !== null) info.push('PLS ' + curto(s.pls) + '%');
+    const cx = h('div', { class: 'mo-serv' }, h('div', { class: 'mo-cab' }, h('div', {}, h('b', {}, s.grupo), h('div', { class: 'sv-nota' }, info.join(' · '))), campo), regua, h('div', { class: 'mo-at' }, atalhos), aviso);
+    if (num(A.med[s.ordem]) !== null) campo.value = curto(A.med[s.ordem]);
+    mostrar();
+    return cx;
+  }
+
+  function pergunta(c) {
+    const cx = h('div', { class: 'mo-perg' }, h('div', {}, c.label)), bts = h('div', { class: 'mo-at' });
+    const obs = c.tem_obs ? h('input', { type: 'text', class: 'mo-obs', placeholder: 'O que foi constatado', oninput: () => { if (obs.value.trim()) A.obsAp[c.key] = obs.value; else delete A.obsAp[c.key]; mudou(); } }) : null;
+    if (obs) obs.value = A.obsAp[c.key] || '';
+    const pintar = () => { bts.querySelectorAll('button').forEach(b => { const on = b.textContent === A.chk[c.key]; b.classList.toggle('mo-on', on); b.setAttribute('aria-pressed', on); }); if (obs) obs.style.display = A.chk[c.key] === 'Sim' ? '' : 'none'; };
+    (c.opts || []).forEach(o => bts.append(h('button', { type: 'button', class: 'sv-mini', onclick: () => { if (A.chk[c.key] === o) delete A.chk[c.key]; else A.chk[c.key] = o; pintar(); mudou(); } }, o)));
+    cx.append(bts); if (obs) cx.append(obs);
+    pintar(); return cx;
+  }
+
+  function fechar() {
+    if (A && A.sujo && !confirm('A medição está guardada neste aparelho, mas ainda não foi salva na OS. Fechar assim mesmo?')) return;
+    const o = document.getElementById('mo-overlay'); if (o) o.remove(); A = null;
+  }
+
+  function desenhar(caixa) {
+    const r = A.r, topo = h('div', { class: 'sv-topo' }, h('div', {}, h('b', {}, 'Medição da obra · OS ' + (r.item || '')), h('div', { class: 'sv-nota' }, String(r.end || ''))), h('button', { type: 'button', class: 'sv-x', 'aria-label': 'Fechar', onclick: fechar }, '✕'));
+    if (!A.previa || !lista().length) {
+      caixa.replaceChildren(topo, h('div', { class: 'sv-load' }, A.previa ? 'A pasta não tem PCI, laudo ou PLS com o peso de cada serviço, então não dá para calcular a evolução. Confira os documentos da OS.'
+        : 'A RAE desta OS ainda não foi montada. O computador do escritório monta sozinho quando analisa os documentos da OS.'));
+      return;
+    }
+    const campos = A.previa.checklist_campos || [], obs = h('textarea', { rows: 3, class: 'mo-obs', placeholder: 'Entra nas observações da RAE' });
+    obs.value = A.obs; obs.addEventListener('input', () => { A.obs = obs.value.trim(); mudou(); });
+    const grupo = (t, g) => { const cs = campos.filter(c => c.group === g); return cs.length ? h('details', { class: 'sv-sec' }, h('summary', {}, t), cs.map(pergunta)) : null; };
+    caixa.replaceChildren(...[topo, h('div', { class: 'sv-nota' }, 'Opcional: preencha na vistoria ou depois. A PLS aparece só como referência e não preenche nada.'),
+      h('div', { class: 'sv-sec' }, lista().map(linha)), grupo('Perguntas da vistoria', 'campo'), grupo('Apontamentos', 'apontamento'),
+      h('div', { class: 'sv-sec' }, h('b', {}, 'Observação'), obs),
+      h('div', { class: 'mo-pe' }, h('div', { id: 'mo-total', 'aria-live': 'polite' }), h('div', { class: 'mo-fim' }, h('div', { id: 'mo-sit', class: 'sv-nota' }), h('button', { type: 'button', class: 'sv-btn mo-salvar', onclick: salvar }, 'Salvar na OS')))].filter(Boolean));
+    resumo(); situacao('');
+  }
+
+  async function abrir(r) {
+    if (document.getElementById('mo-overlay')) return;
+    const guardada = local(r);
+    if (!AUTH && !guardada) { showToast('Entre com Google primeiro.'); return; }
+    const caixa = h('div', { class: 'sv-box' }, h('div', { class: 'sv-load' }, 'Abrindo a medição…')), ov = h('div', { id: 'mo-overlay', role: 'dialog', 'aria-label': 'Medição da obra' }, caixa);
+    document.body.append(ov);
+    let pasta = null, previa = null, salva = null, semRede = '';
+    try {
+      if (!AUTH) throw new Error('sem login');
+      pasta = await acharPastaRaizOS(r);
+      if (pasta) [previa, salva] = await Promise.all([achar(PREVIA, pasta), achar(MEDICAO, pasta)]);
+    } catch (e) { console.warn('[medição]', e); semRede = 'Sem acesso ao Drive agora.'; }
+    if (!ov.isConnected) return;
+    if (!pasta && !guardada) { ov.remove(); showToast(semRede || 'Pasta da OS não encontrada no Drive.'); return; }
+    if (semRede) showToast(semRede + ' Abri a cópia deste aparelho.');
+    // vale a mais nova: a do aparelho só quando ficou por salvar
+    const doAparelho = guardada && (semRede || (guardada.sujo && (!salva || String(guardada.em) > String(salva.dados.salvo_em || ''))));
+    const c = doAparelho ? guardada.corpo : (salva || {}).dados || {}, p = previa ? previa.dados : guardada && semRede ? guardada.previa : null;
+    A = { r, pasta: pasta || (guardada || {}).pasta, id: salva ? salva.id : (guardada && semRede ? guardada.id : null), previa: p, med: Object.assign({}, c.medicao), chk: Object.assign({}, (p || {}).checklist, c.checklist),
+      obsAp: Object.assign({}, c.obs_ap), obs: String(c.observacao || ''), em: c.salvo_em || null, sujo: !!(doAparelho && guardada.sujo) };
+    desenhar(caixa);
+  }
+
+  // nas OS de obra, os botões "Formulário" que já existem abrem a medição
+  const formulario = window.abrirVistoriaSimil;
+  window.abrirMedicaoObra = r => abrir(r).catch(e => { console.error('[medição]', e); const o = document.getElementById('mo-overlay'); if (o) o.remove(); A = null; showToast('Erro ao abrir a medição: ' + (e.message || e)); });
+  window.abrirVistoriaSimil = function (r) { return OBRA.test(String((r || {}).atv || '').trim()) ? window.abrirMedicaoObra(r) : formulario.apply(this, arguments); };
+
+  const css = document.createElement('style');
+  css.textContent = '#mo-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;overflow:auto;padding:12px 12px 0}#mo-overlay .sv-nota{font-size:12px;color:var(--text-secondary,#8e8e96)}'
+    + '.mo-serv{padding:12px 0;border-bottom:1px solid var(--mica-border,#333)}.mo-cab{display:flex;justify-content:space-between;gap:12px;align-items:center}'
+    + '.mo-in{width:78px;flex:none;text-align:right;font:500 18px "JetBrains Mono",monospace;padding:9px 10px;border-radius:8px;border:1px solid var(--mica-border-light,#444);background:var(--mica-surface,#1a1a1c);color:inherit}.mo-ok .mo-in{border-color:#22c55e}'
+    + '.mo-regua{width:100%;height:32px;accent-color:rgb(var(--accent-rgb,156,4,4))}.mo-at{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}#mo-overlay .mo-at .sv-mini{min-height:38px;min-width:58px}#mo-overlay .mo-on{border-color:#22c55e;background:rgba(34,197,94,.16)}'
+    + '.mo-aviso{font-size:12px;color:#f59e0b;margin-top:4px}.mo-aviso:empty{display:none}.mo-perg{padding:10px 0;border-bottom:1px solid var(--mica-border,#333);font-size:14px}#mo-overlay summary{cursor:pointer;font-weight:600;padding:6px 0}'
+    + '.mo-obs{width:100%;box-sizing:border-box;margin-top:8px;padding:10px;font:inherit;font-size:16px;border-radius:8px;border:1px solid var(--mica-border-light,#444);background:var(--mica-surface,#1a1a1c);color:inherit}'
+    + '.mo-pe{position:sticky;bottom:0;background:var(--mica-bg,#0e0e10);border-top:1px solid var(--mica-border-light,#444);padding:10px 0 calc(10px + env(safe-area-inset-bottom))}.mo-rot{font-size:12px;color:var(--text-secondary,#8e8e96)}.mo-num{font:500 26px "JetBrains Mono",monospace;line-height:1.2}'
+    + '.mo-barra{height:4px;border-radius:2px;background:var(--mica-border-light,#444);margin:6px 0;overflow:hidden}.mo-barra i{display:block;height:100%;background:rgb(var(--accent-rgb,156,4,4))}.mo-fim{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:8px}#mo-overlay .mo-salvar{flex:none;padding:12px 20px}';
+  document.head.append(css);
+})();
+</script>
+<!-- MEDICAO-OBRA:FIM -->
 <!-- PEPT:INICIO — suspensão do prazo da O.S. enquanto a PEPT está aberta (COT AvaliaBens 075, 3.3.2.5.3) -->
 <script>
 window.PEPT = (function () {
