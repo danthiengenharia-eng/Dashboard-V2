@@ -617,6 +617,10 @@ tbody tr:focus-visible {
 .status-chip.chip-danger {background:var(--bg-danger); border-color:var(--bd-danger)}
 .status-chip.chip-warning{background:var(--bg-warning);border-color:var(--bd-warning)}
 .status-chip.chip-info   {background:var(--mica-surface);border-color:var(--mica-border-light)}
+.bg-upload-acoes{gap:6px;margin-top:.5rem}
+.foto-preview-item.foto-prep{animation:foto-prep 1.2s ease-in-out infinite alternate}
+@keyframes foto-prep{from{opacity:.45}to{opacity:1}}
+@media(max-width:768px){.bg-upload{bottom:calc(92px + env(safe-area-inset-bottom))}}
 .bg-upload.collapsed .bg-upload-body{display:none}
 .bg-upload.done .bg-upload-bar{background:#22c55e;width:100% !important}
 .bg-upload.err .bg-upload-bar{background:#ef4444}
@@ -2103,8 +2107,9 @@ body.light-mode #auth-faixa{background:rgba(255,255,255,.94);color:#1c1c1e;borde
           <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="12" cy="12.5" r="3.5"/><path d="M9 5l1.5-2h3L15 5"/></svg>
           <span>Toque aqui para selecionar fotos da galeria</span>
           <span style="font-size:11px;color:var(--text-muted)">JPG · PNG · HEIC · múltiplas</span>
+          <span style="font-size:11px;color:var(--text-muted);text-align:center">Muitas fotos? Marque umas 15 por vez e toque em Enviar: elas sobem enquanto você marca as próximas.</span>
         </label>
-        <input type="file" id="foto-input" accept="image/*" multiple style="display:none" onchange="previewFotos(this.files)">
+        <input type="file" id="foto-input" accept="image/*" multiple style="display:none" onclick="_fotoEscolhendo()" oncancel="_fotoAviso('')" onchange="previewFotos(this.files)">
         <div class="foto-preview-grid" id="foto-preview-grid"></div>
         <div class="foto-prog-wrap" id="foto-prog-wrap" style="display:none"></div>
         <button class="foto-send-btn" id="foto-send-btn" onclick="uploadFotos()" style="display:none">⬆️ Enviar para o Drive</button>
@@ -2357,6 +2362,7 @@ body.light-mode #auth-faixa{background:rgba(255,255,255,.94);color:#1c1c1e;borde
     <div class="bg-upload-os" id="bg-upload-os"></div>
     <div class="bg-upload-stat" id="bg-upload-stat">0 / 0</div>
     <div class="bg-upload-bar-bg"><div class="bg-upload-bar" id="bg-upload-bar"></div></div>
+    <div class="bg-upload-acoes" id="bg-upload-acoes" style="display:none"><button class="btn" id="bg-upload-retry" onclick="_filaTentarDeNovo()">Tentar de novo</button><button class="btn" onclick="_filaDescartar()">Dispensar</button></div>
   </div>
 </div>
 
@@ -10328,7 +10334,6 @@ function _fichaHtmlContent(r, dados){
 //  RELATÓRIO FOTOGRÁFICO — Etapa 2
 // ═══════════════════════════════════════════════════════════
 let FOTO_OS = null;   // OS selecionada na aba foto
-let _fotoFiles = [];  // arquivos aguardando upload
 let _DRAWER_RETURN_OS = null; // OS de origem ao navegar do drawer para foto/ficha
 let _FOLDER_HISTORY = [];     // histórico de navegação no preview de pastas
 
@@ -10362,9 +10367,7 @@ function _mostrarUploadArea(){
   document.getElementById('foto-os-end').textContent=FOTO_OS.end||'Sem endereço';
   document.getElementById('foto-os-det').textContent=
     [FOTO_OS.mun,FOTO_OS.bairro,FOTO_OS.tip].filter(Boolean).join(' · ');
-  _fotoFiles=[];
-  document.getElementById('foto-preview-grid').innerHTML='';
-  document.getElementById('foto-send-btn').style.display='none';
+  _renderBandeja();
   document.getElementById('foto-prog-wrap').style.display='none';
   document.getElementById('foto-prog-wrap').innerHTML='';
   document.getElementById('foto-resultado').textContent='';
@@ -10402,27 +10405,99 @@ function abrirFotoTab(r){
   }
 }
 
+// ── Bandeja de fotos (uma por OS: trocar de OS não perde o que foi marcado) ──
+// Cada foto é reduzida assim que chega, uma por vez, e a miniatura sai da imagem já reduzida.
+// Assim a tela não carrega dezenas de fotos em tamanho cheio e o "Enviar" só depende da rede.
+const _fotoBandejas={};
+function _fotoChave(r){return r?[r.mes,r.os,r.item].join('|'):'';}
+function _fotoBandeja(){const k=_fotoChave(FOTO_OS);return _fotoBandejas[k]||(_fotoBandejas[k]=[]);}
+let _fotoPrepFila=Promise.resolve();
+
+function _fotoAviso(txt){document.getElementById('foto-resultado').textContent=txt||'';}
+// O celular só entrega as fotos à página depois de preparar todas as marcadas.
+function _fotoEscolhendo(){_fotoAviso('⏳ Depois de marcar, o celular prepara as fotos uma por uma. Elas aparecem aqui quando a última fica pronta.');}
+
+function _renderBandeja(){
+  const itens=_fotoBandeja();
+  document.getElementById('foto-preview-grid').replaceChildren(...itens.map(it=>it.el));
+  const btn=document.getElementById('foto-send-btn');
+  btn.style.display=itens.length?'block':'none';
+  btn.textContent='⬆️ Enviar '+itens.length+(itens.length===1?' foto':' fotos')+' para o Drive';
+}
+
 function previewFotos(files){
-  const novos=Array.from(files);
-  _fotoFiles=[..._fotoFiles,...novos];
-  const grid=document.getElementById('foto-preview-grid');
-  grid.innerHTML='';
-  _fotoFiles.forEach((f,i)=>{
+  const bandeja=_fotoBandeja();
+  for(const f of Array.from(files||[])){
+    const it={file:f,nome:f.name||'foto',removida:false};
     const div=document.createElement('div');
-    div.className='foto-preview-item';
-    const img=document.createElement('img');
-    img.src=URL.createObjectURL(f);
-    img.loading='lazy';
+    div.className='foto-preview-item foto-prep';
     const rm=document.createElement('button');
-    rm.className='foto-rm';
-    rm.textContent='×';
-    rm.onclick=(e)=>{e.stopPropagation();_fotoFiles.splice(i,1);previewFotos([]);};
-    div.appendChild(img);
+    rm.className='foto-rm';rm.textContent='×';
+    rm.onclick=e=>{
+      e.stopPropagation();it.removida=true;it.file=null;
+      const i=bandeja.indexOf(it);if(i>=0)bandeja.splice(i,1);
+      _renderBandeja();
+    };
     div.appendChild(rm);
-    grid.appendChild(div);
-  });
-  document.getElementById('foto-send-btn').style.display=_fotoFiles.length?'block':'none';
+    it.el=div;
+    _miniaturaExif(f).then(img=>{if(img&&!div.querySelector('img'))div.prepend(img);}).catch(()=>{});
+    // Fila única: preparar várias fotos grandes ao mesmo tempo estoura a memória do celular
+    it.pronta=_fotoPrepFila.then(async()=>{
+      if(it.removida)return null;
+      let mini=null;
+      const falta=()=>!div.querySelector('img');
+      const pronto=await _comprimirImagem(it.file,0,0,c=>{if(falta())mini=_miniatura(c);});
+      if(!mini&&falta())mini=await _miniaturaArquivo(pronto);
+      it.file=null;
+      div.classList.remove('foto-prep');
+      if(mini&&falta()){const img=document.createElement('img');img.src=mini;div.prepend(img);}
+      return pronto;
+    });
+    _fotoPrepFila=it.pronta.catch(e=>console.error('[foto] preparo',e));
+    bandeja.push(it);
+  }
   document.getElementById('foto-input').value='';
+  _fotoAviso('');
+  _renderBandeja();
+}
+
+// A câmera grava uma miniatura pronta dentro do JPEG: lê só o começo do arquivo e mostra na hora
+async function _miniaturaExif(f){
+  const b=await f.slice(0,131072).arrayBuffer(), v=new DataView(b);
+  if(b.byteLength<20||v.getUint16(0)!==0xFFD8)return null;
+  let p=2;
+  while(p+10<b.byteLength&&!(v.getUint16(p)===0xFFE1&&v.getUint32(p+4)===0x45786966)){
+    if(v.getUint8(p)!==0xFF||v.getUint8(p+1)===0xDA)return null;
+    p+=2+v.getUint16(p+2);
+  }
+  const t=p+10, le=v.getUint16(t)===0x4949;
+  const ifd=o=>{
+    const r={},n=v.getUint16(t+o,le);
+    for(let i=0;i<n;i++){const q=t+o+2+12*i;r[v.getUint16(q,le)]=v.getUint16(q+2,le)===3?v.getUint16(q+8,le):v.getUint32(q+8,le);}
+    r.prox=v.getUint32(t+o+2+12*n,le);return r;
+  };
+  const i0=ifd(v.getUint32(t+4,le));
+  if(!i0.prox)return null;
+  const i1=ifd(i0.prox), ini=t+i1[0x201], tam=i1[0x202];
+  if(!tam||!(ini+tam<=b.byteLength)||v.getUint16(ini)!==0xFFD8)return null;
+  const img=document.createElement('img');
+  img.src=URL.createObjectURL(new Blob([b.slice(ini,ini+tam)],{type:'image/jpeg'}));
+  img.style.transform=({3:'rotate(180deg)',6:'rotate(90deg)',8:'rotate(270deg)'})[i0[0x112]]||'';
+  await img.decode();
+  URL.revokeObjectURL(img.src);
+  return img;
+}
+function _miniatura(origem){
+  try{
+    const k=Math.min(1,240/Math.max(origem.width,origem.height));
+    const c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(origem.width*k));c.height=Math.max(1,Math.round(origem.height*k));
+    c.getContext('2d').drawImage(origem,0,0,c.width,c.height);
+    return c.toDataURL('image/jpeg',0.7);
+  }catch(e){return null;}
+}
+async function _miniaturaArquivo(f){
+  try{const b=await createImageBitmap(f);const m=_miniatura(b);if(b.close)b.close();return m;}catch(e){return null;}
 }
 
 // Lê EXIF do JPEG original (data URL) usando piexifjs. Retorna string EXIF ou null.
@@ -10458,7 +10533,7 @@ function _dataUrlToBlob(dataUrl){
 // Comprime imagem antes do upload: redimensiona p/ máx. 1920px no maior lado e exporta JPEG 85%.
 // Preserva metadados EXIF (data, GPS, câmera, etc.) quando o original é JPEG.
 // Pula arquivos pequenos (<500KB) e formatos não-suportados (GIF). Em qualquer erro, devolve o original.
-async function _comprimirImagem(file, maxDim, quality){
+async function _comprimirImagem(file, maxDim, quality, aoReduzir){
   maxDim=maxDim||1920; quality=quality||0.85;
   if(!file||!file.type)return file;
   if(file.size<500*1024)return file;
@@ -10478,6 +10553,7 @@ async function _comprimirImagem(file, maxDim, quality){
     canvas.width=w; canvas.height=h;
     canvas.getContext('2d').drawImage(bitmap,0,0,w,h);
     if(bitmap.close)bitmap.close();
+    if(aoReduzir)aoReduzir(canvas);
     let blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',quality));
     if(!blob) return file;
 
@@ -10547,7 +10623,7 @@ function _aguardarVisivel(){
   });
 }
 document.addEventListener('visibilitychange',()=>{if(_bgUploadAtivo&&document.visibilityState==='visible')_wakeAcquire();});
-window.addEventListener('beforeunload',e=>{if(_bgUploadAtivo){e.preventDefault();e.returnValue='';}});
+window.addEventListener('beforeunload',e=>{if(_bgUploadAtivo&&!_filaAguardaLogin){e.preventDefault();e.returnValue='';}});
 function _bgKeepAliveStart(){
   _wakeAcquire();
   if(!('wakeLock' in navigator))showToast('⚠️ Este navegador não impede a tela de apagar — mantenha-a ligada durante o envio.');
@@ -10561,197 +10637,332 @@ function _bgKeepAliveStop(titulo,corpo){
     if(document.hidden&&'Notification' in window&&Notification.permission==='granted')new Notification(titulo,{body:corpo});
   }catch(e){}
 }
-function _showBgUpload(osLabel,total){
-  _bgKeepAliveStart();
-  const w=document.getElementById('bg-upload');
-  w.style.display='block';
-  w.classList.remove('collapsed','done','err');
-  document.getElementById('bg-upload-ico').textContent='⬆️';
-  document.getElementById('bg-upload-tit').textContent='Enviando fotos...';
-  document.getElementById('bg-upload-os').textContent=osLabel||'';
-  document.getElementById('bg-upload-stat').textContent='0 / '+total;
-  document.getElementById('bg-upload-bar').style.width='0%';
+// ── Fila de envio das fotos ──────────────────────────────────────────
+// Envia 4 fotos por vez, uma OS depois da outra. As fotos já reduzidas ficam guardadas no aparelho
+// (IndexedDB) até o Drive confirmar: se o iPhone suspender ou recarregar a página, o envio continua.
+// Cada foto leva um id do Drive reservado antes do envio; reenviar a mesma foto não cria cópia.
+const FOTO_PARALELO=4, FOTO_TENTATIVAS=6, FOTO_SEM_RESPOSTA=45000;
+let _filaLotes=[], _filaRodando=false, _filaAguardaLogin=false, _filaEsconder=null;
+const _filaMem=new Map();          // 'lote:idx' → Promise<File> (fotos desta visita à página)
+
+let _filaDbP=null;
+function _filaDb(){
+  return _filaDbP||(_filaDbP=new Promise((ok,erro)=>{
+    const q=indexedDB.open('danthi-fotos',1);
+    q.onupgradeneeded=()=>{q.result.createObjectStore('lotes',{keyPath:'id'});q.result.createObjectStore('fotos');};
+    q.onsuccess=()=>ok(q.result);q.onerror=()=>erro(q.error);
+  }));
 }
-function _setBgUploadProg(done,total,pct){
-  document.getElementById('bg-upload-stat').textContent=done+' / '+total;
-  document.getElementById('bg-upload-bar').style.width=(pct||0)+'%';
-  document.title='⬆️ '+done+'/'+total+' ('+(pct||0)+'%)';
-  try{if(navigator.setAppBadge)navigator.setAppBadge(Math.max(total-done,0));}catch(e){}
+async function _filaTx(loja,modo,fn){
+  const db=await _filaDb();
+  return new Promise((ok,erro)=>{
+    const tx=db.transaction(loja,modo);const rq=fn(tx.objectStore(loja));
+    tx.oncomplete=()=>ok(rq&&rq.result);tx.onerror=tx.onabort=()=>erro(tx.error);
+  });
 }
-function _finishBgUpload(ok,err,total){
-  _bgKeepAliveStop(err?'Envio com falhas':'Fotos enviadas',ok+' de '+total+' foto(s) enviada(s)'+(err?' · '+err+' com erro':''));
-  const w=document.getElementById('bg-upload');
-  const allOk=err===0;
-  w.classList.add(allOk?'done':'err');
-  document.getElementById('bg-upload-ico').textContent=allOk?'✅':'⚠️';
-  document.getElementById('bg-upload-tit').textContent=allOk?'Fotos enviadas':'Envio com falhas';
-  document.getElementById('bg-upload-stat').textContent=
-    ok+' enviada(s)'+(err?' · '+err+' com erro':'')+' de '+total;
-  document.getElementById('bg-upload-bar').style.width='100%';
-  setTimeout(()=>{ w.style.display='none'; _bgUploadAtivo=false; }, allOk?5000:8000);
-}
-
-async function uploadFotos(){
-  if(!FOTO_OS){showToast('Selecione uma OS primeiro');return;}
-  if(!_fotoFiles.length){showToast('Nenhuma foto selecionada');return;}
-  if(!AUTH){showToast('Faça login antes de enviar');return;}
-  if(_bgUploadAtivo){showToast('⏳ Aguarde o envio atual terminar');return;}
-
-  // Snapshot: o usuário pode limpar/selecionar novas fotos ou trocar de OS sem afetar este envio
-  const arquivos=_fotoFiles.slice();
-  const osCtx=FOTO_OS;
-  const btn=document.getElementById('foto-send-btn');
-  const progWrap=document.getElementById('foto-prog-wrap');
-  const resultado=document.getElementById('foto-resultado');
-
-  // Libera a UI imediatamente para o usuário continuar trabalhando
-  _fotoFiles=[];
-  document.getElementById('foto-preview-grid').innerHTML='';
-  btn.style.display='none';
-  progWrap.style.display='none';
-  progWrap.innerHTML='';
-  resultado.textContent='';
-
-  _bgUploadAtivo=true;
-  _showBgUpload('OS '+osCtx.os+' — '+(osCtx.end||''), arquivos.length);
-  showToast('⬆️ Upload iniciado em segundo plano');
-
+// Sem espaço ou sem IndexedDB o envio segue só com a memória da página
+async function _filaSalvar(l){try{await _filaTx('lotes','readwrite',s=>s.put(l));}catch(e){console.warn('[fila] lote',e);}}
+async function _filaApagar(l){
+  l.fotos.forEach(f=>_filaMem.delete(l.id+':'+f.idx));
   try{
-    // 1. Localiza pasta da OS
-    const pf=mes2pasta(osCtx.mes);
-    const np=nomePasta(osCtx.item,osCtx.atv,osCtx.osp);
+    await _filaTx('fotos','readwrite',s=>s.delete(IDBKeyRange.bound(l.id+':',l.id+':\uffff')));
+    await _filaTx('lotes','readwrite',s=>s.delete(l.id));
+  }catch(e){console.warn('[fila] apagar',e);}
+}
+async function _filaFoto(l,f){
+  const k=l.id+':'+f.idx;
+  if(_filaMem.has(k))return _filaMem.get(k);
+  let r=null;try{r=await _filaTx('fotos','readonly',s=>s.get(k));}catch(e){console.warn('[fila] ler',e);}
+  if(!r)return null;
+  if(!r.original)return new File([r.buf],r.nome,{type:r.tipo});
+  const p=_fotoPrepFila.then(()=>_comprimirImagem(r.original));   // uma por vez, como na bandeja
+  _fotoPrepFila=p.catch(()=>{});
+  return p;
+}
 
-    const mesRes=await gapi.client.drive.files.list({
-      q:`name='${pf}' and '${CFG.DID}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,
-      fields:'files(id)',pageSize:1
-    });
-    if(!mesRes.result.files.length) throw new Error(`Pasta do mês "${pf}" não encontrada no Drive`);
-    const mesFolderId=mesRes.result.files[0].id;
+function uploadFotos(){
+  if(!FOTO_OS){showToast('Selecione uma OS primeiro');return;}
+  const itens=_fotoBandeja();
+  if(!itens.length){showToast('Nenhuma foto selecionada');return;}
+  if(!AUTH){showToast('Faça login antes de enviar');return;}
+  const o=FOTO_OS;
+  const lote={
+    id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),criado:Date.now(),
+    os:o.os,rotulo:'OS '+o.os+' — '+(o.end||''),mes:o.mes,item:o.item,atv:o.atv,osp:o.osp,
+    pasta:null,erro:null,
+    fotos:itens.map((it,idx)=>({idx,origem:it.nome,nome:null,fileId:null,estado:'pendente'}))
+  };
+  // Guarda cada foto no aparelho assim que fica pronta, sem segurar o envio
+  itens.forEach((it,idx)=>{
+    const k=lote.id+':'+idx;
+    _filaMem.set(k,it.pronta);
+    // Ainda não reduzida: guarda o original, para a página poder ser fechada antes do preparo
+    const original=it.file;
+    const guardada=original?_filaTx('fotos','readwrite',s=>s.put({original,nome:original.name},k)).catch(e=>console.warn('[fila] guardar original',e)):Promise.resolve();
+    it.pronta.then(async f=>{
+      await guardada;
+      if(!f||!_filaMem.has(k))return;
+      const buf=await f.arrayBuffer();
+      if(_filaMem.has(k))await _filaTx('fotos','readwrite',s=>s.put({buf,nome:f.name,tipo:f.type},k));
+    }).catch(e=>console.warn('[fila] guardar foto',e));
+  });
+  _fotoBandejas[_fotoChave(o)]=[];
+  _renderBandeja();
+  _filaLotes.push(lote);
+  _filaSalvar(lote);
+  _fotoAviso('Enviando. Você já pode marcar mais fotos ou abrir outra OS. Se for para outro aplicativo, o envio pausa e continua quando você voltar.');
+  _filaRodar();
+}
 
-    const osRes=await gapi.client.drive.files.list({
-      q:`name='${np}' and '${mesFolderId}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,
-      fields:'files(id)',pageSize:1
-    });
-    if(!osRes.result.files.length) throw new Error(`Pasta da OS "${np}" não encontrada`);
-    const osFolderId=osRes.result.files[0].id;
+// Espera página visível, internet e acesso ao Google
+async function _filaPronta(){
+  for(;;){
+    await _aguardarVisivel();
+    const login=!(AUTH&&TOKEN&&window.gapi&&gapi.client&&gapi.client.drive);
+    const rede=navigator.onLine===false;
+    if(login!==_filaAguardaLogin){_filaAguardaLogin=login;_filaTela();}
+    if(!login&&!rede)return;
+    if(rede)_filaTela('Sem internet. Continua sozinho quando ela voltar.');
+    await new Promise(r=>setTimeout(r,1000));
+  }
+}
+let _filaRenova=null;
+async function _filaAcessoRecusado(tk){
+  if(TOKEN!==tk)return;            // outra foto já renovou
+  if(!_filaRenova)_filaRenova=silentRefresh().then(n=>{
+    if(!n&&TOKEN===tk){TOKEN=null;AUTH=false;Auth.clear();setAuthUI(false);}
+  }).finally(()=>{_filaRenova=null;});
+  await _filaRenova;
+}
+const _filaEspera=t=>new Promise(r=>setTimeout(r,Math.min(1500*t,8000)));
 
-    // 2. Localiza subpasta de fotos (role='fotos' ou nome fallback)
-    let fotoFolderId=await findFolderByRole(osFolderId,'fotos');
-    const targetSubp = (SUBP||[]).find(s=>s.role==='fotos');
-    const fotoFolderName = targetSubp ? targetSubp.nm : 'RELATORIO FOTOGRAFICO';
-
-    if(!fotoFolderId){
-      const fbRes=await gapi.client.drive.files.list({
-        q:`name='${fotoFolderName}' and '${osFolderId}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,
-        fields:'files(id)',pageSize:1
-      });
-      fotoFolderId=fbRes.result.files[0]?.id||null;
+// Repete o passo enquanto a falha for de rede, de acesso ou do limite do Google
+async function _filaTentar(fn){
+  for(let t=1;;t++){
+    await _filaPronta();
+    const tk=TOKEN;
+    try{return await fn();}
+    catch(e){
+      const st=e&&(e.status||(e.result&&e.result.error&&e.result.error.code))||0;
+      const oculto=document.visibilityState!=='visible'||(e&&e.suspenso);
+      if(st===401){await _filaAcessoRecusado(tk);if(t>=FOTO_TENTATIVAS)throw e;continue;}
+      const passageiro=!(e&&e.definitivo)&&(st===0||st===403||st===408||st===429||st>=500);
+      if(!passageiro)throw e;
+      if(oculto){t--;await _aguardarVisivel();await _filaEspera(1);continue;}   // saiu do aplicativo: não conta como falha
+      if(t>=FOTO_TENTATIVAS)throw e;
+      console.warn('[fila] tentativa '+t+' falhou:',e);
+      await _filaEspera(t);
     }
-    if(!fotoFolderId){
-      const cr=await gapi.client.drive.files.create({
-        resource:{name:fotoFolderName,mimeType:'application/vnd.google-apps.folder',parents:[osFolderId]},
-        fields:'id'
-      });
-      fotoFolderId=cr.result.id;
-    }
+  }
+}
+function _filaErro(msg){const e=new Error(msg);e.definitivo=true;return e;}
 
-    // 3. Descobre o próximo número de "Imagem_XXX"
-    let startNum=1;
-    try{
-      const existentes=await gapi.client.drive.files.list({
-        q:`'${fotoFolderId}' in parents and trashed=false`,
-        fields:'files(name)',pageSize:1000
-      });
-      const nums=(existentes.result.files||[])
-        .map(f=>{const m=(f.name||'').match(/^Imagem[_\s-]?(\d+)/i);return m?parseInt(m[1],10):null;})
-        .filter(n=>n!==null);
-      if(nums.length)startNum=Math.max.apply(null,nums)+1;
-    }catch(e){console.warn('Não foi possível listar fotos existentes:',e);}
+async function _filaPasta(l){
+  const pf=mes2pasta(l.mes), np=nomePasta(l.item,l.atv,l.osp);
+  const FOLDER="mimeType='application/vnd.google-apps.folder' and trashed=false";
+  const achar=async(nome,pai)=>{
+    const r=await gapi.client.drive.files.list({q:`name='${nome}' and '${pai}' in parents and ${FOLDER}`,fields:'files(id)',pageSize:1});
+    return r.result.files[0]?.id||null;
+  };
+  const mesId=await achar(pf,CFG.DID);
+  if(!mesId)throw _filaErro(`Pasta do mês "${pf}" não encontrada no Drive`);
+  const osId=await achar(np,mesId);
+  if(!osId)throw _filaErro(`Pasta da OS "${np}" não encontrada`);
+  const id=await findFolderByRole(osId,'fotos');
+  if(id)return id;
+  const alvo=(SUBP||[]).find(s=>s.role==='fotos');
+  const nome=alvo?alvo.nm:'RELATORIO FOTOGRAFICO';
+  const ex=await achar(nome,osId);
+  if(ex)return ex;
+  const cr=await gapi.client.drive.files.create({resource:{name:nome,mimeType:'application/vnd.google-apps.folder',parents:[osId]},fields:'id'});
+  return cr.result.id;
+}
 
-    // 4. Upload de cada foto, atualizando o widget flutuante
-    let ok=0, err=0;
-    const total=arquivos.length;
-    for(let i=0;i<total;i++){
-      const original=arquivos[i];
+// Numeração: continua do maior "Imagem_XXX" da pasta, na ordem em que as fotos foram marcadas
+async function _filaNumerar(l){
+  let n=0,pag=null;
+  do{
+    const r=await gapi.client.drive.files.list({q:`'${l.pasta}' in parents and trashed=false`,fields:'nextPageToken,files(name)',pageSize:1000,pageToken:pag||undefined});
+    (r.result.files||[]).forEach(f=>{const m=(f.name||'').match(/^Imagem[_\s-]?(\d+)/i);if(m)n=Math.max(n,parseInt(m[1],10));});
+    pag=r.result.nextPageToken;
+  }while(pag);
+  const ids=(await gapi.client.drive.files.generateIds({count:l.fotos.length,space:'drive'})).result.ids;
+  l.fotos.forEach((f,i)=>{f.nome='Imagem_'+String(n+1+i).padStart(3,'0');f.fileId=ids[i];});
+}
+
+async function _filaLote(l){
+  l.erro=null;
+  if(!l.pasta)l.pasta=await _filaTentar(()=>_filaPasta(l));
+  if(!l.fotos[0].fileId)await _filaTentar(()=>_filaNumerar(l));
+  await _filaSalvar(l);
+  const pend=l.fotos.filter(f=>f.estado==='pendente');
+  const trabalhar=async()=>{
+    for(let f;(f=pend.shift());){
       try{
-        const file=await _comprimirImagem(original);
-        const ext=(file.name.split('.').pop()||'jpg').toLowerCase();
-        const nomeDest=`Imagem_${String(startNum+i).padStart(3,'0')}.${ext}`;
-        // Até 3 tentativas: se a tela apagou/aba foi pro fundo e a conexão caiu, espera
-        // voltar a ficar visível e reenvia (o upload resumable interrompido não deixa arquivo).
-        for(let t=1;t<=3;t++){
-          try{
-            await _uploadFotoParaDrive(file, nomeDest, fotoFolderId, null, (pct)=>{
-              const overall=Math.round(((i+pct/100)/total)*100);
-              _setBgUploadProg(i, total, overall);
-            });
-            break;
-          }catch(errUp){
-            if(t===3)throw errUp;
-            console.warn('Upload falhou (tentativa '+t+'), tentando de novo:',errUp);
-            await _aguardarVisivel();
-            await _wakeAcquire();
-            await new Promise(r=>setTimeout(r,1500*t));
-          }
+        const arq=await _filaFoto(l,f);
+        if(!arq){f.estado='perdida';}
+        else{
+          const ext=(arq.name.split('.').pop()||'jpg').toLowerCase();
+          await _filaTentar(()=>_uploadFotoParaDrive(arq,f.nome+'.'+ext,l.pasta,f.fileId,p=>{f.pct=p;_filaTela();}));
+          f.estado='enviada';
         }
-        ok++;
-        _setBgUploadProg(ok+err, total, Math.round(((i+1)/total)*100));
-      }catch(e){
-        err++;
-        _setBgUploadProg(ok+err, total, Math.round(((i+1)/total)*100));
-        console.error('Erro upload foto:',e);
+      }catch(e){f.estado='erro';console.error('Erro upload foto:',e);}
+      f.pct=0;
+      if(f.estado==='enviada'){
+        _filaMem.delete(l.id+':'+f.idx);
+        _filaTx('fotos','readwrite',s=>s.delete(l.id+':'+f.idx)).catch(()=>{});
       }
+      await _filaSalvar(l);
+      _filaTela();
     }
+  };
+  await Promise.all(Array.from({length:FOTO_PARALELO},trabalhar));
+}
 
-    _finishBgUpload(ok, err, total);
-    showToast(err===0?'✅ Fotos enviadas!':'⚠️ '+ok+' enviada(s), '+err+' com erro');
-  }catch(e){
-    _bgKeepAliveStop('Falha no envio das fotos',e.message);
-    document.getElementById('bg-upload').classList.add('err');
-    document.getElementById('bg-upload-ico').textContent='❌';
-    document.getElementById('bg-upload-tit').textContent='Falha no envio';
-    document.getElementById('bg-upload-stat').textContent=e.message;
-    setTimeout(()=>{document.getElementById('bg-upload').style.display='none';_bgUploadAtivo=false;},8000);
-    showToast('❌ '+e.message);
+const _filaAberto=l=>!l.erro&&l.fotos.some(f=>f.estado==='pendente');
+async function _filaRodar(){
+  if(_filaRodando)return;
+  _filaRodando=true;_bgUploadAtivo=true;
+  clearTimeout(_filaEsconder);
+  document.getElementById('bg-upload').classList.remove('collapsed');
+  _bgKeepAliveStart();
+  _filaTela();
+  const enviadas=()=>_filaLotes.reduce((s,l)=>s+l.fotos.filter(f=>f.estado==='enviada').length,0);
+  const antes=enviadas();
+  for(let l;(l=_filaLotes.find(_filaAberto));){
+    try{await _filaLote(l);}
+    catch(e){
+      l.erro=(e&&e.message)||(e&&e.result&&e.result.error&&e.result.error.message)||'Falha no envio';
+      console.error('[fila] lote',l.rotulo,e);
+      await _filaSalvar(l);
+    }
+  }
+  _filaRodando=false;_bgUploadAtivo=false;
+  const n=enviadas()-antes, falhas=_filaLotes.filter(l=>_filaFalhas(l)>0);
+  // Lotes completos saem da fila; os com falha ficam até tentar de novo ou descartar
+  for(const l of _filaLotes.slice())if(!_filaFalhas(l))await _filaApagar(l);
+  if(_filaRodando)return;          // outro envio começou enquanto limpava
+  _bgKeepAliveStop(falhas.length?'Envio com falhas':'Fotos enviadas',n+' foto(s) enviada(s)');
+  _filaTela();
+  if(!falhas.length){
+    showToast('✅ Fotos enviadas!');
+    _filaLotes=[];
+    _filaEsconder=setTimeout(()=>{document.getElementById('bg-upload').style.display='none';},5000);
+  }else showToast('⚠️ Algumas fotos não foram enviadas');
+}
+const _filaFalhas=l=>l.fotos.filter(f=>f.estado!=='enviada').length;
+
+function _filaTentarDeNovo(){
+  _filaLotes.forEach(l=>{l.erro=null;l.fotos.forEach(f=>{if(f.estado==='erro')f.estado='pendente';});});
+  if(_filaLotes.some(_filaAberto))_filaRodar();
+}
+async function _filaDescartar(){
+  const l=_filaLotes.filter(x=>_filaFalhas(x)>0);
+  _filaLotes=[];
+  document.getElementById('bg-upload').style.display='none';
+  for(const x of l)await _filaApagar(x);
+}
+
+// Desenha o quadro de andamento (visível em todas as telas)
+function _filaTela(aviso){
+  const $=id=>document.getElementById(id), w=$('bg-upload');
+  if(!_filaLotes.length)return;
+  w.style.display='block';
+  const cont=l=>l.fotos.filter(f=>f.estado==='enviada').length;
+  const todas=_filaLotes.flatMap(l=>l.fotos), total=todas.length, feitas=todas.filter(f=>f.estado==='enviada').length;
+  const pct=Math.round(todas.reduce((s,f)=>s+(f.estado==='enviada'?100:(f.pct||0)),0)/total);
+  const falhas=_filaLotes.filter(l=>_filaFalhas(l)>0);
+  w.classList.toggle('done',!_filaRodando&&!falhas.length);
+  w.classList.toggle('err',!_filaRodando&&falhas.length>0);
+  $('bg-upload-bar').style.width=pct+'%';
+  const acoes=$('bg-upload-acoes');acoes.style.display='none';
+  if(_filaRodando){
+    const atual=_filaLotes.find(_filaAberto)||_filaLotes[_filaLotes.length-1];
+    const espera=_filaLotes.filter(l=>l!==atual&&_filaAberto(l)).length;
+    $('bg-upload-ico').textContent=_filaAguardaLogin?'🔑':'⬆️';
+    $('bg-upload-tit').textContent=_filaAguardaLogin?'Entre de novo para continuar':'Enviando fotos: '+feitas+' de '+total;
+    $('bg-upload-os').textContent=atual.rotulo;
+    $('bg-upload-stat').textContent=aviso||(cont(atual)+' de '+atual.fotos.length+' nesta OS'+(espera?' · mais '+espera+' na fila':''));
+    document.title='⬆️ '+feitas+'/'+total+' ('+pct+'%)';
+    try{if(navigator.setAppBadge)navigator.setAppBadge(Math.max(total-feitas,0)).catch(()=>{});}catch(e){}
+  }else if(falhas.length){
+    const perdidas=falhas.flatMap(l=>l.fotos.filter(f=>f.estado==='perdida'));
+    const reenviar=falhas.some(l=>l.erro||l.fotos.some(f=>f.estado==='erro'));
+    $('bg-upload-ico').textContent='⚠️';
+    $('bg-upload-tit').textContent=feitas+' de '+total+' fotos enviadas';
+    $('bg-upload-os').textContent=falhas.map(l=>l.rotulo).join(' · ');
+    $('bg-upload-stat').textContent=[falhas.map(l=>l.erro).filter(Boolean)[0],
+      perdidas.length?'Marque de novo na galeria: '+perdidas.map(f=>f.origem).join(', '):''].filter(Boolean).join(' ')||'Algumas fotos falharam.';
+    acoes.style.display='flex';
+    $('bg-upload-retry').style.display=reenviar?'':'none';
+  }else{
+    $('bg-upload-ico').textContent='✅';
+    $('bg-upload-tit').textContent='Fotos enviadas';
+    $('bg-upload-stat').textContent=total+' de '+total;
   }
 }
 
-async function _uploadFotoParaDrive(file, nome, folderId, barId, onProgress){
-  const mime=file.type||'image/jpeg';
-  const metadata={name:nome,mimeType:mime,parents:[folderId]};
+// Ao abrir a página: retoma o que ficou pela metade (só uma aba retoma por vez)
+async function _filaRetomar(){
+  let lotes=[];
+  try{lotes=await _filaTx('lotes','readonly',s=>s.getAll())||[];}catch(e){return;}
+  if(!lotes.length)return;
+  const rodar=async()=>{
+    lotes=(await _filaTx('lotes','readonly',s=>s.getAll())||[]).filter(l=>!_filaLotes.some(x=>x.id===l.id));
+    lotes.sort((a,b)=>a.criado-b.criado);
+    if(!lotes.length)return;
+    _filaLotes.push(...lotes);
+    if(_filaLotes.some(_filaAberto)){showToast('⬆️ Continuando o envio das fotos');await _filaRodar();}
+    else _filaTela();
+  };
+  if(navigator.locks)await navigator.locks.request('danthi-fotos',{ifAvailable:true},t=>t?rodar():null);
+  else await rodar();
+}
+window.addEventListener('load',()=>{_filaRetomar().catch(e=>console.warn('[fila] retomar',e));});
 
-  const initRes=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable',{
-    method:'POST',
-    headers:{
-      'Authorization':'Bearer '+TOKEN,
-      'Content-Type':'application/json',
-      'X-Upload-Content-Type':mime,
-      'X-Upload-Content-Length':file.size
-    },
-    body:JSON.stringify(metadata)
-  });
-  if(!initRes.ok) throw new Error('Falha ao iniciar upload ('+initRes.status+')');
+async function _uploadFotoParaDrive(file, nome, folderId, fileId, onProgress){
+  const mime=file.type||'image/jpeg';
+  const falha=(msg,status,extra)=>Object.assign(new Error(msg),{status},extra);
+  const ctl=new AbortController();
+  const lim=setTimeout(()=>ctl.abort(),FOTO_SEM_RESPOSTA);
+  let initRes;
+  try{
+    initRes=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable',{
+      method:'POST',signal:ctl.signal,
+      headers:{
+        'Authorization':'Bearer '+TOKEN,
+        'Content-Type':'application/json',
+        'X-Upload-Content-Type':mime,
+        'X-Upload-Content-Length':file.size
+      },
+      body:JSON.stringify({id:fileId,name:nome,mimeType:mime,parents:[folderId]})
+    });
+  }finally{clearTimeout(lim);}
+  if(initRes.status===409)return;  // id já usado: esta foto já tinha chegado ao Drive
+  if(!initRes.ok) throw falha('Falha ao iniciar upload ('+initRes.status+')',initRes.status);
   const uploadUrl=initRes.headers.get('Location');
-  if(!uploadUrl) throw new Error('URL de upload não retornada');
+  if(!uploadUrl) throw falha('URL de upload não retornada',0);
 
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();
+    // Conexão que morre calada (tela apagada, troca de rede) é abortada e a foto é reenviada
+    let vida=Date.now(),suspenso=false;
+    const vis=()=>{vida=Date.now();if(document.visibilityState!=='visible')suspenso=true;};
+    document.addEventListener('visibilitychange',vis);
+    const vigia=setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-vida>FOTO_SEM_RESPOSTA)xhr.abort();},3000);
+    const fim=fn=>v=>{clearInterval(vigia);document.removeEventListener('visibilitychange',vis);fn(v);};
+    const ok=fim(resolve),erro=fim(reject);
     xhr.open('PUT',uploadUrl);
     xhr.upload.onprogress=e=>{
-      if(e.lengthComputable){
-        const pct=Math.round(e.loaded/e.total*100);
-        if(barId){
-          const bar=document.getElementById(barId);
-          if(bar)bar.style.width=pct+'%';
-        }
-        if(typeof onProgress==='function') onProgress(pct);
-      }
+      vida=Date.now();
+      if(e.lengthComputable&&typeof onProgress==='function')onProgress(Math.round(e.loaded/e.total*100));
     };
     xhr.onload=()=>{
-      if(xhr.status>=200&&xhr.status<300)resolve();
-      else reject(new Error('HTTP '+xhr.status+': '+xhr.responseText.slice(0,120)));
+      if((xhr.status>=200&&xhr.status<300)||xhr.status===409)ok();
+      else erro(falha('HTTP '+xhr.status+': '+xhr.responseText.slice(0,120),xhr.status));
     };
-    xhr.onerror=()=>reject(new Error('Erro de rede no upload'));
+    xhr.onerror=()=>erro(falha('Erro de rede no upload',0,{suspenso}));
+    xhr.onabort=()=>erro(falha('Sem resposta do Drive',0,{suspenso}));
     xhr.send(file);
   });
 }
