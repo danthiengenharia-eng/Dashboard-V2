@@ -13658,6 +13658,78 @@ body.light-mode .vg-hcard{background:linear-gradient(90deg,color-mix(in srgb,var
 <!-- VISUAL-GRAFITE:FIM -->
 <script src="contingencia/importador_core.js" charset="utf-8"></script>
 <script src="contingencia/laudo_anterior.js" charset="utf-8"></script>
+<!-- TOQUE:INICIO — precisão dos toques no celular (23/12/2026). Bloco independente: não depende do gerador do formulário. -->
+<style id="toque-style">
+/* página de trás parada enquanto um formulário está aberto; ele rola sozinho */
+html:has(#sv-overlay),html:has(#cm-overlay){overflow:hidden}
+#sv-overlay,#cm-overlay{overscroll-behavior:contain;overflow-anchor:none}
+/* opção marcada não muda de largura: em negrito ela empurrava as vizinhas para outra linha */
+html #sv-overlay .sv-chip.on{font-weight:inherit;text-shadow:0 0 .6px currentColor}
+@media (pointer:coarse){
+  /* toques seguidos não viram zoom; o zoom com dois dedos continua */
+  a,button,label,select,input,textarea,summary,[onclick],#sv-overlay *,#cm-overlay *{touch-action:manipulation}
+  html #sv-overlay .sv-chips{gap:8px}
+  html #sv-overlay .sv-chip{min-height:46px;min-width:50px;padding:10px 13px}
+  html #sv-overlay .sv-mini{min-height:46px;white-space:normal}
+  html #sv-overlay .sv-in,html #sv-overlay .sv-sel{min-height:46px}
+  html #sv-overlay .sv-num{gap:8px}
+  html #sv-overlay .sv-acoes{gap:8px}
+  html #sv-overlay .sv-btn{min-height:48px}
+  html #sv-overlay .sv-campo{margin:14px 0}
+  html #sv-overlay .sv-legcampos{gap:8px}
+  html #sv-overlay .sv-leg{margin:12px 0}
+  html #sv-overlay .sv-grade{gap:8px}
+  html #sv-overlay .sv-x,html #cm-overlay .cm-x{flex:none;width:46px;height:46px;margin:-8px -8px 0 0}
+  html #sv-overlay .sv-cores{flex-wrap:wrap;gap:0 2px}
+  html #sv-overlay .sv-cor{position:relative;width:44px;height:44px;border:12px solid transparent;background-clip:padding-box!important}
+  html #sv-overlay .sv-cor.on{border-color:transparent}
+  html #sv-overlay .sv-cor.on::after{content:"";position:absolute;inset:-5px;border:2px solid currentColor;border-radius:50%;color:var(--text-primary,#fff)}
+  html #cm-overlay .cm-in,html #cm-overlay .cm-usar,html #cm-overlay .cm-btn{min-height:46px}
+}
+/* o iPhone dá zoom sozinho em campo com letra menor que 16px e a tela fica deslocada depois */
+@media (pointer:coarse) and (max-width:1024px){
+  html body input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),html body select,html body textarea{font-size:16px!important}
+  html body .ficha-field input:not([type=checkbox]):not([type=radio]),html body .ficha-field select{height:auto;min-height:44px}
+  html body .ficha-radio-list label,html body .ficha-cbox-grid label,html body .ficha-single-cbox{min-height:44px;display:flex;align-items:center;font-size:14px}
+}
+</style>
+<script>
+(function(){
+  // O que foi tocado fica no mesmo lugar da tela, mesmo que algo acima dele apareça ou suma (o Safari só faz isso sozinho a partir do iOS 27).
+  var medindo=false;
+  function ancorar(e){
+    var alvo=e.target,ov=alvo&&alvo.closest?alvo.closest('#sv-overlay,#cm-overlay'):null;
+    if(!ov||medindo)return;
+    var base=alvo.closest('button')||alvo,cadeia=[];
+    for(var n=base;n&&n!==ov;n=n.parentElement)cadeia.push([n,n.getBoundingClientRect().top+ov.scrollTop]);
+    medindo=true;
+    requestAnimationFrame(function(){
+      medindo=false;
+      if(!ov.isConnected)return;
+      // se o botão tocado sumiu, vale a parte do formulário em que ele estava
+      var c=cadeia.find(function(x){return ov.contains(x[0])&&x[0].getClientRects().length;});
+      if(!c)return;
+      var dif=c[0].getBoundingClientRect().top+ov.scrollTop-c[1];
+      if(Math.abs(dif)>=1)ov.scrollTop+=dif;
+    });
+  }
+  ['click','input','change'].forEach(function(t){document.addEventListener(t,ancorar,true);});
+
+  // Ao fechar o teclado, o iPhone às vezes deixa a página de trás deslocada, e o toque cai fora do botão: volta ao lugar.
+  var y0=null;
+  var campo=function(el){return !!(el&&el.closest&&el.closest('#sv-overlay,#cm-overlay')&&el.matches('input,textarea,select'));};
+  document.addEventListener('focusin',function(e){if(campo(e.target)&&y0===null)y0=window.scrollY;});
+  document.addEventListener('focusout',function(e){
+    if(!campo(e.target))return;
+    setTimeout(function(){
+      if(campo(document.activeElement))return;
+      var y=y0;y0=null;
+      if(y!==null&&Math.abs(window.scrollY-y)>=1)window.scrollTo(0,y);
+    },300);
+  });
+})();
+</script>
+<!-- TOQUE:FIM -->
 </body>
 </html>
 
