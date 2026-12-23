@@ -12198,12 +12198,12 @@ async function _uploadFotoParaDrive(file, nome, folderId, fileId, onProgress){
   const css = document.createElement('style');
   css.textContent = '#mo-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;overflow:auto;padding:12px 12px 0}#mo-overlay .sv-nota{font-size:12px;color:var(--text-secondary,#8e8e96)}'
     + '.mo-serv{padding:12px 0;border-bottom:1px solid var(--mica-border,#333)}.mo-cab{display:flex;justify-content:space-between;gap:12px;align-items:center}'
-    + '.mo-in{width:78px;flex:none;text-align:right;font:500 18px "JetBrains Mono",monospace;padding:9px 10px;border-radius:8px;border:1px solid var(--mica-border-light,#444);background:var(--mica-surface,#1a1a1c);color:inherit}.mo-ok .mo-in{border-color:#22c55e}'
-    + '.mo-regua{width:100%;height:32px;accent-color:rgb(var(--accent-rgb,156,4,4))}.mo-at{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}#mo-overlay .mo-at .sv-mini{min-height:38px;min-width:58px}#mo-overlay .mo-on{border-color:#22c55e;background:rgba(34,197,94,.16)}'
-    + '.mo-aviso{font-size:12px;color:#f59e0b;margin-top:4px}.mo-aviso:empty{display:none}.mo-perg{padding:10px 0;border-bottom:1px solid var(--mica-border,#333);font-size:14px}#mo-overlay summary{cursor:pointer;font-weight:600;padding:6px 0}'
+    + '.mo-in{width:78px;min-height:46px;box-sizing:border-box;flex:none;text-align:right;font:500 18px "JetBrains Mono",monospace;padding:9px 10px;border-radius:8px;border:1px solid var(--mica-border-light,#444);background:var(--mica-surface,#1a1a1c);color:inherit}.mo-ok .mo-in{border-color:#22c55e}'
+    + '.mo-regua{width:100%;height:44px;accent-color:rgb(var(--accent-rgb,156,4,4))}.mo-at{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}#mo-overlay .mo-at .sv-mini{min-height:46px;min-width:58px}#mo-overlay .sv-x{flex:none;width:46px;height:46px;margin:-8px -8px 0 0}#mo-overlay .mo-on{border-color:#22c55e;background:rgba(34,197,94,.16)}'
+    + '.mo-aviso{font-size:12px;color:#f59e0b;margin-top:4px}.mo-aviso:empty{display:none}.mo-perg{padding:10px 0;border-bottom:1px solid var(--mica-border,#333);font-size:14px}#mo-overlay summary{cursor:pointer;font-weight:600;padding:13px 0}'
     + '.mo-obs{width:100%;box-sizing:border-box;margin-top:8px;padding:10px;font:inherit;font-size:16px;border-radius:8px;border:1px solid var(--mica-border-light,#444);background:var(--mica-surface,#1a1a1c);color:inherit}'
     + '.mo-pe{position:sticky;bottom:0;background:var(--mica-bg,#0e0e10);border-top:1px solid var(--mica-border-light,#444);padding:10px 0 calc(10px + env(safe-area-inset-bottom))}.mo-rot{font-size:12px;color:var(--text-secondary,#8e8e96)}.mo-num{font:500 26px "JetBrains Mono",monospace;line-height:1.2}'
-    + '.mo-barra{height:4px;border-radius:2px;background:var(--mica-border-light,#444);margin:6px 0;overflow:hidden}.mo-barra i{display:block;height:100%;background:rgb(var(--accent-rgb,156,4,4))}.mo-fim{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:8px}#mo-overlay .mo-salvar{flex:none;padding:12px 20px}';
+    + '.mo-barra{height:4px;border-radius:2px;background:var(--mica-border-light,#444);margin:6px 0;overflow:hidden}.mo-barra i{display:block;height:100%;background:rgb(var(--accent-rgb,156,4,4))}.mo-fim{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:8px}#mo-overlay .mo-salvar{flex:none;min-height:48px;padding:12px 20px}';
   document.head.append(css);
 })();
 </script>
@@ -13854,13 +13854,13 @@ body.light-mode .vg-hcard{background:linear-gradient(90deg,color-mix(in srgb,var
 <!-- TOQUE:INICIO — precisão dos toques no celular (23/12/2026). Bloco independente: não depende do gerador do formulário. -->
 <style id="toque-style">
 /* página de trás parada enquanto um formulário está aberto; ele rola sozinho */
-html:has(#sv-overlay),html:has(#cm-overlay){overflow:hidden}
-#sv-overlay,#cm-overlay{overscroll-behavior:contain;overflow-anchor:none}
+html:has(#sv-overlay),html:has(#cm-overlay),html:has(#mo-overlay){overflow:hidden}
+#sv-overlay,#cm-overlay,#mo-overlay{overscroll-behavior:contain;overflow-anchor:none}
 /* opção marcada não muda de largura: em negrito ela empurrava as vizinhas para outra linha */
 html #sv-overlay .sv-chip.on{font-weight:inherit;text-shadow:0 0 .6px currentColor}
 @media (pointer:coarse){
   /* toques seguidos não viram zoom; o zoom com dois dedos continua */
-  a,button,label,select,input,textarea,summary,[onclick],#sv-overlay *,#cm-overlay *{touch-action:manipulation}
+  a,button,label,select,input,textarea,summary,[onclick],#sv-overlay *,#cm-overlay *,#mo-overlay *{touch-action:manipulation}
   html #sv-overlay .sv-chips{gap:8px}
   html #sv-overlay .sv-chip{min-height:46px;min-width:50px;padding:10px 13px}
   html #sv-overlay .sv-mini{min-height:46px;white-space:normal}
@@ -13891,7 +13891,7 @@ html #sv-overlay .sv-chip.on{font-weight:inherit;text-shadow:0 0 .6px currentCol
   // O que foi tocado fica no mesmo lugar da tela, mesmo que algo acima dele apareça ou suma (o Safari só faz isso sozinho a partir do iOS 27).
   var medindo=false;
   function ancorar(e){
-    var alvo=e.target,ov=alvo&&alvo.closest?alvo.closest('#sv-overlay,#cm-overlay'):null;
+    var alvo=e.target,ov=alvo&&alvo.closest?alvo.closest('#sv-overlay,#cm-overlay,#mo-overlay'):null;
     if(!ov||medindo)return;
     var base=alvo.closest('button')||alvo,cadeia=[];
     for(var n=base;n&&n!==ov;n=n.parentElement)cadeia.push([n,n.getBoundingClientRect().top+ov.scrollTop]);
@@ -13910,7 +13910,7 @@ html #sv-overlay .sv-chip.on{font-weight:inherit;text-shadow:0 0 .6px currentCol
 
   // Ao fechar o teclado, o iPhone às vezes deixa a página de trás deslocada, e o toque cai fora do botão: volta ao lugar.
   var y0=null;
-  var campo=function(el){return !!(el&&el.closest&&el.closest('#sv-overlay,#cm-overlay')&&el.matches('input,textarea,select'));};
+  var campo=function(el){return !!(el&&el.closest&&el.closest('#sv-overlay,#cm-overlay,#mo-overlay')&&el.matches('input,textarea,select'));};
   document.addEventListener('focusin',function(e){if(campo(e.target)&&y0===null)y0=window.scrollY;});
   document.addEventListener('focusout',function(e){
     if(!campo(e.target))return;
