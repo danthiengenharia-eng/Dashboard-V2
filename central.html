@@ -1018,6 +1018,19 @@ function desenharModelo(){
   };
   ['md-p-cid', 'md-p-bai', 'md-p-min', 'md-p-max'].forEach(id => { const el = $('#' + id); if (el) el.oninput = () => { MOD.rascP = {cidade: $('#md-p-cid').value, bairros: $('#md-p-bai').value, amin: $('#md-p-min').value, amax: $('#md-p-max').value}; }; });
   (MOD.edit || []).forEach((c, i) => { const el = $('#e-' + (i + 1)); if (el) el.oninput = el.onchange = () => { MOD.rascE = MOD.rascE || {}; MOD.rascE[c.chave] = el.value; }; });
+  // coordenada, bairro, município ou endereço mudou: vai na hora ao Mac e o que depende deles volta recalculado
+  const ligado = k => k === 'coordenadas' || /^(bairro|munic[ií]pio|cidade|endere[cç]o)\b/i.test(k);
+  const pontoOk = v => { const p = v.split(';').map(x => Number(x.trim().replace(',', '.'))); return !v || (p.length === 2 && p[0] > -35 && p[0] < 6 && p[1] > -75 && p[1] < -30); };
+  const naHora = (el, chave, atual) => el && ligado(chave) && !s.gravado && el.addEventListener('change', () => {
+    const v = el.value.trim();
+    if (v === String(atual ?? '').trim()) return;
+    if (chave === 'coordenadas' && !pontoOk(v)) { $('#md-msg').textContent = 'Coordenadas: latitude;longitude, as duas com sinal negativo.'; return; }
+    if (MOD.rascE) delete MOD.rascE[chave];
+    delete MOD.rasc[chave];
+    lerModelo('modelo_responder', {respostas: {[chave]: v}}, 'Recalculando no Mac o que depende deste campo…');
+  });
+  (MOD.edit || []).forEach((c, i) => naHora($('#e-' + (i + 1)), c.chave, c.valor));
+  MOD.perg.forEach((chave, i) => naHora($('#q-' + (i + 1)), chave, ''));
   const edt = $('#md-editar');
   if (edt) edt.onclick = () => {
     const respostas = {};
