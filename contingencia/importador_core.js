@@ -88,6 +88,7 @@
     if (!txt) return c;
     const dem = txt.match(/Demandante:\s*([^\r\n]+)/); if (dem) c.demandante = dem[1].trim();
     const at = txt.match(/Atividade:\s*([A-Z]\d{3})\s*-?\s*([^\r\n]*)/); if (at) { c.atividade = at[1]; c.atividadeDesc = at[2].trim(); }
+    const en = txt.match(/Endere[çc]o\.*:\s*([^\r\n]+)/); if (en) c.endereco = en[1].trim();   // o primeiro é o do imóvel; os outros são da agência
     const pr = txt.match(/Produto\s*\.*:\s*(\d+)\s*-?\s*([^\r\n]*)/); if (pr) { c.produto = pr[1]; c.produtoDesc = pr[2].trim(); }
     return c;
   }
@@ -572,6 +573,39 @@
     return { pay1, regiao, coord, pci };
   }
 
+  // Terreno na contingência (Daniel, 29/12/2026): ficha de Unidade Isolada, sem nada da edificação, só o terreno da unidade
+  const SO_TERRENO = /^\s*(terreno|lote|gleba)/i;
+  const AVISO_TERRENO = 'Laudo de terreno elaborado na ficha de Unidade Isolada, com preenchimento apenas dos campos referentes ao terreno da unidade e sem informações de edificação, em atenção ao processo de contingência, conforme orientação aos credenciados encaminhada por e-mail pela GEHPA em 16/12/2026 (FAQ Contingência #5).';
+  const DA_EDIFICACAO = ['uso', 'orientacao', 'vista', 'pisosSecos', 'pisosMolhados', 'paredesMolhadas', 'padraoUnidade', 'conservacaoUnidade', 'fachada', 'demaisFachadas', 'esquadrias', 'demaisEsquadrias',
+    'fracao', 'avPriv', 'vagasCob', 'vagasDesc', 'condominio', 'vicios', 'danos', 'estabilidade', 'habitabilidade',
+    // bloco "Terreno do Empreendimento" e condomínio: não se aplicam; o terreno vai só em "Terreno da Unidade"
+    'posicaoTerreno', 'cota', 'cercamento', 'cercaFrente', 'cercaLF', 'conservacaoEmp', 'controle', 'infraEmp', 'ocupTerreno', 'nPredios', 'totalUnidades', 'padraoEmp', 'areaTerreno', 'testada'];
+  // Daniel, 29/12/2026: largura e comprimento fixos na matrícula = retângulo. Só conclui com os lados opostos iguais e a área batendo.
+  function formatoPelaMatricula(medidas, area) {
+    if (/curv|raio|chanfr|segment|linha quebrada/i.test(medidas)) return '';
+    const lado = re => { const t = medidas.split(';').filter(x => re.test(x)); if (t.length !== 1) return 0; const n = t[0].match(/\d[\d.]*(?:,\d+)?(?=\s*m)/g) || []; return n.length === 1 ? parseFloat(n[0].replace(/\./g, '').replace(',', '.')) : 0; };
+    const a = lado(/m\s+(de|pela)\s+frente/i), b = lado(/m\s+(de|pelos?|nos)\s+fundos/i), c = lado(/direit/i), d = lado(/esquerd/i);
+    if (!a || !c || a !== b || c !== d || Math.abs(a * c - Number(area)) > 0.01 * a * c) return '';
+    return a === c ? 'Quadrado' : 'Retangular';
+  }
+  function aplicarSoTerreno(st, V, conf, pend) {
+    Object.keys(st).forEach(k => { if (k.startsWith('ed_') || DA_EDIFICACAO.includes(k)) st[k] = ''; });
+    st.divisao = ''; st._divisaoInterna = { quantidades: {}, outros: '' }; st.equipamentos = ''; st._equipamentos = [];
+    st.categoria = 'Outros, Vide Inform. Complem.';   // a lista da ficha não tem Terreno
+    const m = (conf._areas || []).find(b => b.tipo.startsWith('matricula') && b.medidas);
+    if (m) {
+      st.ter_unidade_lados = s(m.medidas);
+      const f = formatoPelaMatricula(s(m.medidas), st.ter_unidade_area);
+      if (f && f !== st.ter_unidade_formato) {
+        if (st.ter_unidade_formato) pend.push('Formato do terreno: ' + f + ' pelas medidas da matrícula (o formulário trazia ' + st.ter_unidade_formato + ').');
+        st.ter_unidade_formato = f;
+      }
+      for (let i = pend.length - 1; i >= 0; i--) if (pend[i].startsWith('Lados do terreno:')) pend.splice(i, 1);
+      pend.push('Lados do terreno: transcritos da matrícula, confira.');
+    }
+    pend.push('Terreno: ficha de Unidade Isolada só com o terreno da unidade; confira o aviso da contingência nas Informações complementares.');
+  }
+
   function montarProjeto(arqs, cfg) {
     cfg = cfg || {};
     const pend = [];
@@ -620,7 +654,11 @@
     const municipio = titulo(p1('municipioUnidade') && nrm(p1('municipioUnidade')) === nrm(munConf) ? p1('municipioUnidade') : munConf);
     const uf = s(conf['Cidade/UF']).split('/')[1] || '';
     const bairro = titulo(conf['Bairro']);
-    const numero = p1('numeroImovel') || conf._numero;
+    let numero = p1('numeroImovel') || conf._numero;
+    if (!numero && conf._logradouro && SO_TERRENO.test(s(V.tipologia))) {   // a matrícula do terreno costuma vir sem o número
+      const m = s(conv.endereco).match(/^(.+?),\s*(\d+)\b/);
+      if (m && nrm(conf._logradouro).endsWith(nrm(m[1]))) { numero = m[2]; pend.push('Número do endereço (' + numero + '): veio da convocação, a matrícula não traz. Confira.'); }
+    }
     const endBase = conf._logradouro ? expandirLogradouro(titulo(conf._logradouro)) + (numero ? ', ' + numero : '') : expandirLogradouro(titulo(conf['Endereço']));
     const compl = complementoFmt(conf._complemento, conf._bloco);
     const endereco = [endBase, compl].filter(Boolean).join(', ');
@@ -835,10 +873,13 @@
       st.equipamentos = EQUIP_FORM.filter(x => st._equipamentos.includes(x)).join(', ');
     }
 
+    const soTerreno = ficha === 'isolada' && SO_TERRENO.test(s(V.tipologia));
+    if (soTerreno) aplicarSoTerreno(st, V, conf, pend);
     if (ficha !== 'lai') {
-      const nat = naoAtestados(ficha, st);
+      const nat = naoAtestados(ficha, st).filter(x => !(soTerreno && x.startsWith('Categoria :')));
       if (nat.length) st.informacoes = [nat.join('\n'), st.informacoes].filter(Boolean).join('\n\n');
       if (infoAreas.length) st.informacoes = [st.informacoes, infoAreas.join('\n')].filter(Boolean).join('\n\n');
+      if (soTerreno) st.informacoes = [AVISO_TERRENO, 'Categoria: ' + titulo(s(V.tipologia) === 'lote' ? 'terreno' : V.tipologia), st.informacoes].filter(Boolean).join('\n\n');
     }
     const fotos = (V.fotos || []).slice().sort((a, b) => (a.ordem || 0) - (b.ordem || 0)).map(f => ({ nome: f.nome, legenda: [f.legenda, f.descricao].filter(Boolean).join(' ') }));
     if (!fotos.length) pend.push('A vistoria não tem fotos selecionadas.');
