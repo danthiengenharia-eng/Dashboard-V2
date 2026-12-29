@@ -2029,7 +2029,7 @@ body.light-mode #auth-faixa{background:rgba(255,255,255,.94);color:#1c1c1e;borde
 
       <div class="fg">
         <div class="ff"><label>Atividade</label><select id="na" onchange="onAtv()"><option value="">Selecione...</option></select></div>
-        <div class="ff"><label>Tipo vistoria</label><select id="ntv"><option>Interna</option><option>Adjudicado</option></select></div>
+        <div class="ff"><label>Tipo vistoria</label><select id="ntv" onchange="avisoTipoVistoria(false)"><option>Interna</option><option>Adjudicado</option></select><div id="ntv-aviso" style="display:none;font-size:11px;color:#f59e0b;margin-top:4px">⚠️ Tipo de vistoria a conferir: a unidade demandante costuma pedir adjudicadas, mas não há indício claro no texto.</div></div>
         <div class="ff"><label>Mês faturamento</label><select id="nmes"></select></div>
         <div class="ff full"><label>Número da OS</label><input id="nos" placeholder="ex: 7891.4095.000167944/2025.01.01"></div>
         
@@ -6451,6 +6451,21 @@ function handleTxtFile(file){
   };
   reader.readAsText(file,'UTF-8');
 }
+// Tipo de vistoria pela convocação ou pelo SIOPI (Daniel, 29/12/2026), com as regras do agente de e-mail (agente_email/convocacao.py):
+// produto 0174/0015/0177, "adjudicado", BNDU ou empresa gestora de ativos marcam. Cesavfl, Cesavfo, Cemab e Emgea também,
+// salvo com produto de financiamento (0171, 0172, 0173): aí fica Interna, com aviso para conferir.
+const textoTV=(...ts)=>ts.map(t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim()).join(' | ');
+const SIGLA_ADJ=/\b(?:cesavfl|cesavfo|cemab|emgea)/;
+function tipoVistoriaOS(produto,...textos){
+  const p=textoTV(produto),tudo=textoTV(produto,...textos);
+  if(/^0*(174|177|15)\b/.test(p)||/\badjudicad|\bbndu\b|empresa gestora de ativos/.test(tudo))return 'Adjudicado';
+  return SIGLA_ADJ.test(tudo)&&!/^0*(171|172|173)\b/.test(p)?'Adjudicado':'Interna';
+}
+function avisoTipoVistoria(conferir,...textos){
+  const os=document.getElementById('nos').value;
+  const sim=conferir&&document.getElementById('ntv').value==='Interna'&&(/^\s*\d{4}\.(7647|7648|7253|5280)\./.test(os)||SIGLA_ADJ.test(textoTV(...textos)));
+  document.getElementById('ntv-aviso').style.display=sim?'block':'none';
+}
 function parseTxtOS(txt){
   const toTitleCase = (str) => {
     if(!str) return str;
@@ -6537,6 +6552,9 @@ function parseTxtOS(txt){
     if(optMatch)selTip.value=optMatch.value;
   }
   if(area)document.getElementById('narea').value=area;
+  // Só preenche: o campo continua editável antes de salvar
+  document.getElementById('ntv').value=tipoVistoriaOS(get(/^[ \t]*produto[ .]*:[ \t]*(.+)/im),txt);
+  avisoTipoVistoria(true,txt);
 
   // Preencher data SIOPI e calcular prazo de entrega
   if(dtOS) {
@@ -6732,6 +6750,10 @@ async function buscarViaSIOPINovaOS(){
       const op = [...selTip.options].find(o => o.text === tipoDoSiopi.valor);
       if(op) selTip.value = op.value;
     }
+
+    // Só marca adjudicada; nunca desfaz o que veio do .txt ou foi escolhido à mão
+    if(tipoVistoriaOS(r.produto,r.contato_nome,r.finalidade)==='Adjudicado')setForce('ntv','Adjudicado');
+    avisoTipoVistoria(true,r.contato_nome,r.finalidade);
 
     // Data SIOPI = Data de Abertura da demanda
     if(r.data_abertura){
@@ -7015,6 +7037,7 @@ function limparFormNovaOS() {
   if(document.getElementById('na')) document.getElementById('na').value = '';
   if(document.getElementById('nmes')) document.getElementById('nmes').value = '';
   if(document.getElementById('ntv')) document.getElementById('ntv').value = 'Interna';
+  avisoTipoVistoria(false);
   if(document.getElementById('nesp')) document.getElementById('nesp').value = '0';
   if(document.getElementById('ntip')) document.getElementById('ntip').value = 'Apartamento';
   TXT_FILE_CONVOCACAO=null; // Limpa arquivo .txt armazenado
