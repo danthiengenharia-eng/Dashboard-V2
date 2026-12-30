@@ -320,18 +320,34 @@
   const isoData = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 
   // simil/modelos/preenchimento.adjudicado
-  // Contrato Administração (adjudicado): siopi_dados.json / decisão; senão o SIOPI informa no texto da conferência
-  // e no nome dos documentos baixados (02). Devolve [contrato, origem]; origem vazia = veio do SIOPI/decisão.
+  // Dígito verificador do Contrato Administração: módulo 11, pesos 2 a 9 da direita para a esquerda.
+  function dvContrato(n) {
+    let t = 0;
+    for (let i = 0; i < n.length; i++) t += Number(n[n.length - 1 - i]) * (2 + i % 8);
+    const r = 11 - t % 11;
+    return r > 9 ? 0 : r;
+  }
+
+  // Contrato Administração (adjudicado): siopi_dados.json / decisão; senão o nome dos documentos baixados do SIOPI (02)
+  // e o texto da conferência. No produto 0174 o nome começa com os 12 dígitos do contrato ("<12>_Matricula_...pdf");
+  // no 0015 o PDF da matrícula se chama contrato + dígito verificador ("<13>.pdf"). O número do texto só vale com o
+  // dígito verificador certo, e o nome do arquivo manda: a matrícula pode citar outro contrato.
+  // Devolve [contrato, origem]; origem vazia = veio do SIOPI/decisão.
   function contratoAdm(arqs, dec) {
     const sio = lerJson(arqs, /^siopi_dados\.json$/) || {};
     const direto = s(sio.contrato_administracao || (dec || {}).contrato);
     if (direto) return [direto, ''];
-    const mdC = s(arqs['simil_conferencia.md']);
-    const txt = (mdC.match(/contrato\s+(?:n[º°o]\.?\s*)?(\d{9,}-\d)\b/i) || [])[1] || '';
-    const nomes = Object.keys(arqs).map(k => (k.match(/^02[^/]*\/(\d{9,})_[A-Za-zÀ-ú]/) || [])[1]).filter(Boolean);
-    const doNome = nomes.length && nomes.every(n => n === nomes[0]) ? nomes[0] : '';
-    const contrato = txt && (!doNome || txt.startsWith(doNome)) ? txt : doNome;
-    return [contrato, contrato ? (txt ? 'da conferência' : 'do nome dos documentos do SIOPI') : ''];
+    const doTexto = [...s(arqs['simil_conferencia.md']).matchAll(/contrato\s+(?:de\s+financiamento\s+)?(?:imobili[áa]rio\s+)?(?:n[º°o]\.?\s*)?(\d{12})-(\d)(?!\d)/gi)]
+      .filter(m => dvContrato(m[1]) === Number(m[2])).map(m => m[1]);
+    const doNome = [];
+    Object.keys(arqs).forEach(k => {
+      const m = k.match(/^02[^/]*\/(?:(\d{12})_[A-Za-zÀ-ú]|(\d{12})(\d)(?=[_ .(])[^/]*\.pdf$)/i);
+      if (m && (m[1] || dvContrato(m[2]) === Number(m[3]))) doNome.push(m[1] || m[2]);
+    });
+    const unico = l => new Set(l).size === 1 ? l[0] : '';
+    const nome = unico(doNome), n = nome || (doNome.length ? '' : unico(doTexto));
+    if (!n) return ['', ''];
+    return [n + '-' + dvContrato(n), nome ? 'do nome dos documentos do SIOPI' + (doTexto.includes(n) ? ' e da conferência' : '') : 'da conferência'];
   }
 
   function adjudicado(arqs, V, cfg) {
