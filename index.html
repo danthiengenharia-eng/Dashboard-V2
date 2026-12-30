@@ -11727,7 +11727,7 @@ window.svRaizLaudos = () => { try { return CFG.DID || ''; } catch (e) { return '
   "outrosSaloesQtd"
  ]
 };                        // campos novos e padrões que mudaram (simil/formulario_novidades.json)
-  let PEND = {}, PEND_INI = {}, PEND_SALVO = '', SO_PEND = true;
+  let PEND = {}, PEND_INI = {}, PEND_SALVO = '', SO_PEND = true, PEND_PREVIO = false;
   let FINAL = null, R = null, D = {}, GRUPOS = {}, REGIAO = {}, FOTOS = [], DISPON = [], PASTA = null, STATUS = null, REGREV = false, REQNAO = false, LAUDO_ANT = null;
   const GRUPOS_CHK = () => Object.keys(SPEC).filter(g => SPEC[g] && Array.isArray(SPEC[g].multi));   // equipamentos, benfeitorias, ocupação, infraestrutura...
 
@@ -11900,7 +11900,7 @@ window.svRaizLaudos = () => { try { return CFG.DID || ''; } catch (e) { return '
     });
     painel.innerHTML = '';
     painel.append(h('b', null, resta ? pendFalta(resta) : 'Tudo conferido'),
-      h('div', { class: 'sv-nota' }, resta ? 'Este formulário foi salvo em ' + PEND_SALVO + '. Depois disso o formulário ganhou campos. O que você já tinha preenchido continua aqui.' : 'Salve o formulário para guardar.'),
+      h('div', { class: 'sv-nota' }, resta ? (PEND_PREVIO ? 'Preenchi com a PCI, o projeto e a matrícula o que eles informam. Falta conferir o que não está nos documentos.' : 'Este formulário foi salvo em ' + PEND_SALVO + '. Depois disso o formulário ganhou campos. O que você já tinha preenchido continua aqui.') : 'Salve o formulário para guardar.'),
       h('div', { class: 'sv-chips', style: 'margin:8px 0' }, partes.filter(x => x[1]).map(x => h('button', { type: 'button', class: 'sv-chip', onclick: () => x[2].scrollIntoView({ behavior: 'smooth', block: 'start' }) }, x[0] + ' · ' + x[1]))),
       h('button', { type: 'button', class: 'sv-mini sv-so', onclick: () => { SO_PEND = !SO_PEND; pendAtualizar(); } }, SO_PEND ? 'Mostrar o formulário inteiro' : 'Mostrar só o que falta'));
   }
@@ -12083,7 +12083,7 @@ window.svRaizLaudos = () => { try { return CFG.DID || ''; } catch (e) { return '
       DOCS = await docCarregar(r).catch(e => { console.warn('[documentos]', e); return null; });      // sem a leitura, o formulário abre igual
       docCampos(!salvo && !(LAUDO_ANT && LAUDO_ANT.estado === 'preenchido'));
       vozRestaurar(salvo);
-      PEND = pendCalcular(salvo); PEND_INI = { ...PEND }; SO_PEND = true; PEND_SALVO = salvo && salvo.atualizado_em ? new Date(salvo.atualizado_em).toLocaleDateString('pt-BR') : '';
+      PEND = pendCalcular(salvo); PEND_INI = { ...PEND }; SO_PEND = true; PEND_PREVIO = !!(salvo && salvo.pelos_documentos); PEND_SALVO = salvo && salvo.atualizado_em ? new Date(salvo.atualizado_em).toLocaleDateString('pt-BR') : '';
       const pf = await findFolderByRole(PASTA, 'fotos');
       if (pf) {
         const fl = await gapi.client.drive.files.list({ q: "'" + pf + "' in parents and mimeType contains 'image/' and trashed=false", fields: 'files(id,name,thumbnailLink)', pageSize: 200, orderBy: 'name', supportsAllDrives: true, includeItemsFromAllDrives: true });
@@ -12613,7 +12613,7 @@ window.ANALISE = (function () {
   // tudo o que vem do arquivo foi extraído de documentos de terceiros: entra na tela somente como texto
   function desenhar(cx, d) {
     const cor = CORES[d.cor] || ['#94a3b8', 'Resultado desconhecido'];
-    const itens = Array.isArray(d.itens) ? d.itens : [];
+    const itens = (Array.isArray(d.itens) ? d.itens : []).filter(i => !(i.codigo === 'C01' && (d.conferencia || []).length && /^Conferência da PCI: /.test(i.titulo || '')));   // já estão no quadro da conferência
     const partes = [
       el('div', { class: 'an-topo' }, el('span', { class: 'an-bola', style: 'background:' + cor[0] }), el('b', {}, cor[1]), el('span', { class: 'pept-nota' }, ' · ' + String(d.analisado_em || ''))),
       nota(d.modo === 'observacao' ? 'Analisada no modo observação: nada foi executado.' : 'A PEPT não é aberta sozinha.'),
@@ -12625,14 +12625,31 @@ window.ANALISE = (function () {
         i.detalhe ? el('div', {}, String(i.detalhe)) : null,
         e.documento ? el('div', { class: 'an-onde' }, String(e.documento) + (e.pagina ? ', pág. ' + e.pagina : '') + (e.trecho ? ': “' + e.trecho + '”' : '')) : null));
     });
-    if (!itens.length) partes.push(nota('Nenhum achado.'));
+    if (!itens.length) partes.push(nota((d.conferencia || []).length ? 'Nenhum outro achado nos documentos.' : 'Nenhum achado.'));
+    propostaCompleta(partes, d);
     if (d.texto_pept) partes.push(el('div', { class: 'pept-rot' }, 'Texto sugerido para a PEPT'), el('pre', { class: 'an-texto' }, String(d.texto_pept)),
       el('div', { class: 'pept-acoes' }, el('button', { type: 'button', class: 'pept-btn prim', onclick: async () => {
         try { await navigator.clipboard.writeText(String(d.texto_pept)); showToast('Texto da PEPT copiado. Registre a abertura em "PEPT e prazo".'); } catch (x) { showToast('Não consegui copiar: selecione o texto.'); }
       } }, 'Copiar texto')));
     if (d.texto_conferir) partes.push(el('details', { class: 'pept-nota' }, el('summary', {}, 'Documentos fora da pasta: só pedir se a falta se confirmar no SIOPI'), el('pre', { class: 'an-texto' }, String(d.texto_conferir))));
     if ((d.nao_verificado || []).length) partes.push(el('details', { class: 'pept-nota' }, el('summary', {}, 'O que o agente não verificou'), ...d.nao_verificado.map(n => nota('• ' + n))));
-    cx.replaceChildren(...partes);
+    cx.replaceChildren(...partes.filter(Boolean));
+  }
+
+  // B437/B438 (30/12/2026): análise financeira sempre visível, conferência da PCI com os outros documentos, o que ele decide e o formulário
+  function propostaCompleta(partes, d) {
+    const lista = v => Array.isArray(v) ? v : [], f = d.financeiro;
+    const quadro = (titulo, ...fi) => partes.push(el('div', { class: 'an-quadro' }, el('b', {}, titulo), ...fi));
+    if (f && f.texto) quadro('Análise financeira', el('div', { class: 'an-res ' + (f.situacao === 'ok' ? 'ok' : 'at') }, String(f.texto)),
+      el('table', { class: 'an-tab' }, ...lista(f.linhas).map(l => el('tr', {}, el('td', {}, String(l[0])), el('td', { class: 'an-num' }, String(l[1]))))),
+      nota('Serviços fora da faixa de incidência: ' + (lista(f.itens_fora_da_faixa).map(String).join('; ') || 'nenhum') + '.'),
+      ...lista(f.avisos).map(a => nota(String(a))), f.nota ? nota(String(f.nota)) : null);
+    const conf = lista(d.conferencia), ruins = conf.filter(x => x.situacao === 'diverge').length;
+    if (conf.length) quadro('Conferência da PCI', el('div', { class: 'an-res ' + (ruins ? 'at' : 'ok') }, ruins ? ruins + (ruins === 1 ? ' ponto diverge' : ' pontos divergem') : 'Nenhuma divergência'),
+      ...conf.map(x => el('div', { class: 'an-conf' }, el('span', {}, ({ confere: '🟢', diverge: '🟡' })[x.situacao] || '⚪'),
+        el('div', {}, el('b', {}, String(x.assunto || '')), el('div', {}, 'PCI: ' + String(x.pci || '')), el('div', {}, 'Outro: ' + String(x.outro || ''))))));
+    if (lista(d.decidir).length) quadro('O que você decide', el('ul', { class: 'an-dec' }, ...d.decidir.map(x => el('li', {}, String(x)))));
+    if (d.formulario && d.formulario.texto) quadro('Formulário de vistoria', el('div', {}, String(d.formulario.texto)));
   }
 
   async function ler(r) {
@@ -12690,7 +12707,7 @@ window.ANALISE = (function () {
 })();
 (function () {
   const css = document.createElement('style');
-  css.textContent = '.badge-analise{font-size:9px;padding:2px 6px;border-radius:10px;margin-left:4px;white-space:nowrap;border:1px solid rgba(148,163,184,.45);background:rgba(148,163,184,.10)}.an-s-vermelho{border-color:rgba(239,68,68,.6)}.an-s-amarelo{border-color:rgba(234,179,8,.6)}.an-s-verde{border-color:rgba(34,197,94,.6)}tbody td .badge-analise{font-size:11px}.an-topo{display:flex;align-items:center;gap:6px;font-size:13px}.an-bola{width:11px;height:11px;border-radius:50%;display:inline-block}.an-item{font-size:12px;border-radius:8px;padding:8px;margin-top:6px;overflow-wrap:anywhere}.an-grave{border:1px solid rgba(239,68,68,.5);background:rgba(239,68,68,.10)}.an-alerta{border:1px solid rgba(234,179,8,.45);background:rgba(234,179,8,.08)}.an-onde{font-size:11px;color:var(--text-muted,#999);margin-top:3px}.an-texto{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:12px;border:1px solid var(--mica-border-light,#444);border-radius:8px;padding:8px;margin:4px 0 0}';
+  css.textContent = '.badge-analise{font-size:9px;padding:2px 6px;border-radius:10px;margin-left:4px;white-space:nowrap;border:1px solid rgba(148,163,184,.45);background:rgba(148,163,184,.10)}.an-s-vermelho{border-color:rgba(239,68,68,.6)}.an-s-amarelo{border-color:rgba(234,179,8,.6)}.an-s-verde{border-color:rgba(34,197,94,.6)}tbody td .badge-analise{font-size:11px}.an-topo{display:flex;align-items:center;gap:6px;font-size:13px}.an-bola{width:11px;height:11px;border-radius:50%;display:inline-block}.an-item{font-size:12px;border-radius:8px;padding:8px;margin-top:6px;overflow-wrap:anywhere}.an-grave{border:1px solid rgba(239,68,68,.5);background:rgba(239,68,68,.10)}.an-alerta{border:1px solid rgba(234,179,8,.45);background:rgba(234,179,8,.08)}.an-onde{font-size:11px;color:var(--text-muted,#999);margin-top:3px}.an-quadro{font-size:12px;border:1px solid rgba(148,163,184,.35);border-radius:8px;padding:10px;margin-top:8px;overflow-wrap:anywhere}.an-quadro>b{font-size:13px}.an-res{margin:4px 0 6px;font-weight:600}.an-res.ok{color:#22c55e}.an-res.at{color:#eab308}.an-tab{width:100%;border-collapse:collapse}.an-tab td{padding:3px 0;border-top:1px solid rgba(148,163,184,.2)}.an-num{text-align:right;white-space:nowrap;padding-left:10px}.an-conf{display:flex;gap:8px;padding:6px 0;border-top:1px solid rgba(148,163,184,.2)}.an-dec{margin:6px 0 0;padding-left:18px}.an-dec li{margin-bottom:4px}.an-texto{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:12px;border:1px solid var(--mica-border-light,#444);border-radius:8px;padding:8px;margin:4px 0 0}';
   document.head.append(css);
 })();
 </script>
