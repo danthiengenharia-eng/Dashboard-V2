@@ -3271,7 +3271,7 @@ async function initClient(){
     showToast(_retornoAuth.erro==='access_denied'?'Login cancelado.':'Não foi possível entrar. Tente de novo.');
   }
   await loadData();
-  if(_retornoAuth&&_retornoAuth.ok)_authRestaurarTela();
+  if(_retornoAuth&&_retornoAuth.ok){_authRestaurarTela();if(window.svReabrir)window.svReabrir();}
 }
 
 function initGSI(){
@@ -3365,7 +3365,9 @@ function _isMobileAuth(){
   try{return window.matchMedia('(max-width:1024px)').matches||window.matchMedia('(pointer:coarse)').matches;}
   catch(_){return false;}
 }
-function _authRedirect(){
+function _authRedirect(salvarNaVolta){
+  // formulário de vistoria aberto: guarda o rascunho antes de sair da página; se não der, não sai
+  if(window.svAntesDeSair&&!window.svAntesDeSair(salvarNaVolta))return;
   try{
     const st=(crypto.getRandomValues?Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join(''):String(Math.random()).slice(2));
     sessionStorage.setItem('danthi-auth-state',st);
@@ -12019,7 +12021,7 @@ window.svRaizLaudos = () => { try { return CFG.DID || ''; } catch (e) { return '
   const vozSaida = () => VOZ_GUARDADA ? { voz: VOZ_GUARDADA } : {}, vozSecao = () => document.createDocumentFragment();
   const vozMarca = () => null, vozNotaGrupo = () => null, vozAConferir = () => 0, vozTocado = () => {}, vozSalvou = () => {}, vozRetomar = () => {};
   // ---------- janela ----------
-  function fechar() { const o = document.getElementById('sv-overlay'); if (o) o.remove(); if (CONV) convFechar(); if (VOZ && VOZ.timer) { clearInterval(VOZ.timer); VOZ.timer = null; } }
+  function fechar() { rascGuardar(); RASC = null; const o = document.getElementById('sv-overlay'); if (o) o.remove(); if (CONV) convFechar(); if (VOZ && VOZ.timer) { clearInterval(VOZ.timer); VOZ.timer = null; } }
   // B437/B438: a análise do orçamento (Analisador de PCI) aparece junto da pergunta de aprovação; quem aprova é ele
   function orcResumo() {
     const f = ANALISE && ANALISE.financeiro; if (!f || !f.texto) return null;
@@ -12065,12 +12067,103 @@ window.svRaizLaudos = () => { try { return CFG.DID || ''; } catch (e) { return '
     if (la.estado === 'sem_laudo') return h('div', { class: 'sv-aviso-lai' }, 'Adjudicado sem laudo anterior em 02 - Documentos' + (la.semTexto && la.semTexto.length ? ' (' + la.semTexto.join(', ') + ' é imagem, sem texto para ler)' : '') + ': preencha o formulário.');
     return h('div', { class: 'sv-aviso-lai' }, 'Não consegui ler o laudo anterior: ' + (la.erro || la.estado) + '. Preencha o formulário.');
   }
+  // ---------- rascunho no aparelho (31/12/2026, S1603: o login venceu com o formulário preenchido e não salvo) ----------
+  // Cada mudança fica guardada neste navegador até o formulário ser salvo no Drive. RASC.base = data do arquivo do Drive de que o rascunho partiu:
+  // se o arquivo mudou depois, o rascunho não entra sozinho, ele escolhe.
+  const RASC_PRE = 'sv-rascunho:', RASC_VOLTA = 'sv-reabrir';
+  let RASC = null;                                       // { base, limpo, timer, sujo, falhou, meu, usado } do formulário aberto (meu: o rascunho guardado é desta tela)
+  const rascChave = r => RASC_PRE + String(r.osp || r.os || '').replace(/\D/g, '');
+  const rascFoto = () => { const s = montarSaida(); delete s.atualizado_em; return JSON.stringify(s); };
+  function rascLer(r) {
+    try { const d = JSON.parse(localStorage.getItem(rascChave(r)) || 'null'); return d && d.form && d.form.tipologia === TIP && (d.form.variante || null) === VAR ? d : null; } catch (e) { return null; }
+  }
+  function rascApagar(r) { try { localStorage.removeItem(rascChave(r)); } catch (e) { /* sem armazenamento */ } }
+  function rascLimpar() {                                // rascunhos esquecidos há mais de 30 dias
+    try { Object.keys(localStorage).filter(k => k.startsWith(RASC_PRE)).forEach(k => { let em = 0; try { em = Date.parse(JSON.parse(localStorage.getItem(k)).em) || 0; } catch (e) { /* ilegível */ } if (Date.now() - em > 30 * 864e5) localStorage.removeItem(k); }); } catch (e) { /* sem armazenamento */ }
+  }
+  function rascGuardar() {                               // false só quando há mudança e o navegador não deixou guardar
+    if (!RASC || !R || !document.getElementById('sv-overlay')) return true;
+    clearTimeout(RASC.timer); RASC.timer = null;
+    RASC.sujo = rascFoto() !== RASC.limpo;
+    if (!RASC.sujo) { if (RASC.meu) rascApagar(R); rascNota(); return true; }      // rascunho antigo que ele ainda não escolheu usar: fica
+    try { localStorage.setItem(rascChave(R), JSON.stringify({ em: new Date().toISOString(), base: RASC.base, previo: PEND_PREVIO, pend_ini: PEND_INI, form: montarSaida() })); RASC.meu = true; RASC.falhou = false; }
+    catch (e) { console.error('[vistoria] rascunho', e); if (!RASC.falhou) showToast('Este navegador não deixou guardar o rascunho. Salve o formulário com frequência.'); RASC.falhou = true; }
+    rascNota(); return !RASC.falhou;
+  }
+  function rascNota() {
+    const n = document.getElementById('sv-rasc'); if (!n) return;
+    n.textContent = !RASC || !RASC.sujo ? '' : RASC.falhou ? 'Há mudanças não salvas, e este navegador não guardou o rascunho.' : 'Rascunho guardado neste aparelho às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '. Falta salvar na pasta da OS.';
+  }
+  function rascLigar(ov, base, limpo) {
+    RASC = { base, limpo: limpo || rascFoto(), timer: null, sujo: false, falhou: false };
+    const depois = () => { if (RASC) { clearTimeout(RASC.timer); RASC.timer = setTimeout(rascGuardar, 200); } };
+    ['input', 'change', 'click'].forEach(ev => ov.addEventListener(ev, depois, true));
+  }
+  window.addEventListener('pagehide', () => { rascGuardar(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') rascGuardar(); });
+  const quando = iso => { const d = new Date(iso); return isNaN(d) ? 'data não informada' : d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
+  function rascAviso(r, rasc, usado, salvo) {
+    if (!rasc) return null;
+    const bt = (txt, f) => h('button', { type: 'button', class: 'sv-mini', style: 'margin:8px 8px 0 0', onclick: f }, txt);
+    const reabrir = usar => { RASC = null; window.abrirVistoriaSimil(r, { rascunho: usar }); };
+    const descartar = () => { if (!confirm('Descartar o rascunho de ' + quando(rasc.em) + '? Não dá para desfazer.')) return; rascApagar(r); reabrir(false); };
+    if (usado) return h('div', { class: 'sv-aviso-lai', id: 'sv-rasc-aviso' }, h('b', null, 'Recuperei o que estava preenchido e não salvo'),
+      h('div', { class: 'sv-nota', style: 'margin-top:4px' }, 'Rascunho deste aparelho, de ' + quando(rasc.em) + '. Confira e salve.'), bt('Descartar o rascunho', descartar));
+    return h('div', { class: 'sv-aviso-lai', id: 'sv-rasc-aviso', style: 'border-color:#f59e0b' }, h('b', null, 'Há um rascunho não salvo neste aparelho'),
+      h('div', { class: 'sv-nota', style: 'margin-top:4px' }, 'Rascunho de ' + quando(rasc.em) + '. O formulário na pasta da OS mudou depois que ele foi começado' + (salvo && salvo.atualizado_em ? ' (salvo em ' + quando(salvo.atualizado_em) + ')' : '') + ', por isso abri o da pasta. Se você mudar algo aqui, o rascunho antigo é substituído.'),
+      bt('Usar o rascunho', () => reabrir(true)), bt('Descartar o rascunho', descartar));
+  }
+  // ---------- login vencido ao salvar ----------
+  let LOGIN_RECUSADO = null, ESPERA_LOGIN = false;       // LOGIN_RECUSADO: acesso que o Google recusou, embora ainda parecesse no prazo
+  const loginVale = () => { let exp = 0; try { exp = +localStorage.getItem('danthi-token-exp') || 0; } catch (e) { /* sem armazenamento */ } return !!(AUTH && TOKEN && TOKEN !== LOGIN_RECUSADO && (!exp || Date.now() < exp - 60000)); };
+  const erro401 = e => !!e && (e.status === 401 || (e.result && e.result.error && e.result.error.code === 401) || /"code":\s*401/.test(String(e.message || '')));
+  // chamado pelo login do celular, que sai da página: guarda o rascunho e marca o formulário para reabrir na volta. false = não dá para sair sem perder
+  window.svAntesDeSair = function (salvarNaVolta) {
+    if (!document.getElementById('sv-overlay') || !RASC || !R) return true;
+    if (!rascGuardar()) { showToast('Não consegui guardar o rascunho, e entrar de novo apagaria o formulário. Não saia desta tela.'); return false; }
+    try { sessionStorage.setItem(RASC_VOLTA, JSON.stringify({ os: rascChave(R), salvar: !!salvarNaVolta })); } catch (e) { /* o rascunho já está guardado */ }
+    return true;
+  };
+  window.svReabrir = async function () {
+    let v = null; try { v = JSON.parse(sessionStorage.getItem(RASC_VOLTA) || 'null'); sessionStorage.removeItem(RASC_VOLTA); } catch (e) { return; }
+    if (!v) return;
+    const r = ALL.find(x => rascChave(x) === v.os);
+    if (!r) { showToast('Abra de novo o formulário da OS: o rascunho está guardado neste aparelho.'); return; }
+    await window.abrirVistoriaSimil(r);
+    if (v.salvar && RASC && RASC.usado) await salvar(true);
+  };
+  async function loginEmDia(salvarNaVolta) {             // precisa rodar direto no clique, antes de qualquer espera: fora dele o navegador bloqueia a janela do Google
+    if (loginVale()) return true;
+    rascGuardar();
+    if (_isMobileAuth()) { _authRedirect(salvarNaVolta); return false; }
+    if (!TC) { showToast('O login do Google ainda está carregando. Tente de novo em instantes.'); return false; }
+    const antes = TOKEN;
+    try { TC.requestAccessToken({ prompt: '' }); } catch (e) { console.error('[vistoria] login', e); showToast('Não consegui abrir o login do Google. O preenchimento continua aqui.'); return false; }
+    if (ESPERA_LOGIN) return false;                      // o primeiro clique ainda espera: este só abriu a janela de novo
+    ESPERA_LOGIN = true; showToast('Seu login venceu. Entre na janela do Google, que eu salvo em seguida.');
+    try {
+      for (let i = 0; i < 400; i++) { await new Promise(ok => setTimeout(ok, 300)); if (TOKEN && TOKEN !== antes && loginVale()) return true; if (!document.getElementById('sv-overlay')) return false; }
+    } finally { ESPERA_LOGIN = false; }
+    showToast('O login não terminou. O preenchimento continua aqui: clique em Salvar para tentar de novo.');
+    return false;
+  }
   async function salvar(msg) {
-    try { await salvarJson('simil_vistoria.json', montarSaida()); vozSalvou(); if (msg) showToast('Formulário salvo na pasta da OS.'); return true; }
-    catch (e) { console.error('[vistoria]', e); showToast('Erro ao salvar: ' + (e.message || e)); return false; }
+    if (!(await loginEmDia(true))) return false;
+    const enviado = montarSaida(), foto = rascFoto(), tk = TOKEN;
+    try {
+      await salvarJson('simil_vistoria.json', enviado); vozSalvou();
+      if (RASC) { RASC.base = enviado.atualizado_em; RASC.limpo = foto; rascGuardar(); }     // o que ele mudou durante o envio continua como rascunho
+      const av = document.getElementById('sv-rasc-aviso'); if (av) av.remove();
+      if (msg) showToast('Formulário salvo na pasta da OS.'); return true;
+    } catch (e) {
+      console.error('[vistoria]', e); rascGuardar();
+      if (erro401(e)) { LOGIN_RECUSADO = tk; showToast('O login venceu. Clique em Salvar de novo para entrar: o preenchimento continua aqui.'); }
+      else showToast('Erro ao salvar: ' + (e.message || e) + '. O preenchimento continua aqui.');
+      return false;
+    }
   }
 
-  window.abrirVistoriaSimil = async function (r) {
+  window.abrirVistoriaSimil = async function (r, op) {
     try {
       if (!AUTH) { showToast('Entre com Google primeiro.'); return; }
       const info = tipologiaDe(r.tip);
@@ -12079,7 +12172,7 @@ window.svRaizLaudos = () => { try { return CFG.DID || ''; } catch (e) { return '
       for (const k in IDS) delete IDS[k]; R = r; D = {}; GRUPOS = {}; REGIAO = {}; FOTOS = []; DISPON = []; REQNAO = false; FINAL = null; LAUDO_ANT = null; DOCS = null; ADOC = {}; DOC_CAMPOS = {}; DOC_AUTO = {};
       vozReiniciar();
       SPEC.secoes.flatMap(s => s.campos).forEach(c => { if (c.padrao !== undefined) D[c.chave] = c.padrao === 'hoje' ? hoje() : c.padrao; });
-            fechar();
+      fechar(); rascLimpar();
       const ov = h('div', { id: 'sv-overlay' }, h('div', { class: 'sv-box' }, h('div', { class: 'sv-load' }, 'Carregando a OS...')));
       document.body.append(ov);
       PASTA = await acharPastaRaizOS(r);
@@ -12087,6 +12180,10 @@ window.svRaizLaudos = () => { try { return CFG.DID || ''; } catch (e) { return '
       let falhou = false, salvo = await lerJson('simil_vistoria.json').catch(() => lerJson('simil_vistoria.json')).catch(e => { console.error('[vistoria]', e); falhou = true; return null; });
       if (falhou) { fechar(); showToast('Não consegui ler o formulário salvo desta OS. Atualize a página e abra de novo.'); return; }      // abrir em branco esconderia o que já está preenchido
       if (salvo && (String(salvo.tipologia || 'apartamento') !== TIP || (salvo.variante || null) !== VAR)) salvo = null;                  // formulário salvo de outra tipologia: não reaproveita
+      // rascunho deste aparelho: entra sozinho só se o arquivo do Drive é o mesmo de quando ele começou
+      const doDrive = salvo, base = (salvo && salvo.atualizado_em) || null, rasc = rascLer(r);
+      const usarRasc = !!rasc && (op && 'rascunho' in op ? op.rascunho : rasc.base === base);
+      if (usarRasc) salvo = rasc.form;
       if (salvo) { Object.assign(D, salvo.dados || {}); GRUPOS = Object.fromEntries(GRUPOS_CHK().map(g => [g, salvo[g] || []])); REQNAO = !!salvo.requisito_nao_atendido; ADOC = JSON.parse(JSON.stringify(salvo.areas_documento || {})); FINAL = salvo.finalizado_em || null; FOTOS = (salvo.fotos || []).map(f => ({ id: f.id, nome: f.nome, legenda: f.legenda, descricao: f.descricao })); }
       // adjudicada sem formulário salvo: abre preenchido pelo laudo anterior, se for compatível com a matrícula (Daniel, 21/12/2026)
       if (!salvo && window.vistoriaPeloLaudoAnterior) {
@@ -12097,7 +12194,7 @@ window.svRaizLaudos = () => { try { return CFG.DID || ''; } catch (e) { return '
       ANALISE = SPEC.lai ? await lerJson('analise_status.json').catch(() => null) : null;
       docCampos(!salvo && !(LAUDO_ANT && LAUDO_ANT.estado === 'preenchido'));
       vozRestaurar(salvo);
-      PEND = pendCalcular(salvo); PEND_INI = { ...PEND }; SO_PEND = true; PEND_PREVIO = !!(salvo && salvo.pelos_documentos); PEND_SALVO = salvo && salvo.atualizado_em ? new Date(salvo.atualizado_em).toLocaleDateString('pt-BR') : '';
+      PEND = usarRasc ? { ...(rasc.form.campos_pendentes || {}) } : pendCalcular(salvo); PEND_INI = usarRasc ? { ...(rasc.pend_ini || PEND) } : { ...PEND }; SO_PEND = true; PEND_PREVIO = usarRasc ? !!rasc.previo : !!(salvo && salvo.pelos_documentos); PEND_SALVO = salvo && salvo.atualizado_em ? new Date(salvo.atualizado_em).toLocaleDateString('pt-BR') : '';
       const pf = await findFolderByRole(PASTA, 'fotos');
       if (pf) {
         const fl = await gapi.client.drive.files.list({ q: "'" + pf + "' in parents and mimeType contains 'image/' and trashed=false", fields: 'files(id,name,thumbnailLink)', pageSize: 200, orderBy: 'name', supportsAllDrives: true, includeItemsFromAllDrives: true });
@@ -12112,6 +12209,7 @@ window.svRaizLaudos = () => { try { return CFG.DID || ''; } catch (e) { return '
       box.append(h('div', { class: 'sv-cores' }, 'Cor da seleção:', CORES.map(c => { const bt = h('button', { type: 'button', class: 'sv-cor', 'data-c': c, style: 'background:' + c, title: c }); bt.addEventListener('click', () => { try { localStorage.setItem('sv-cor', c); } catch (e) { /* ok */ } aplicaCor(c); }); return bt; })));
       aplicaCor(cor);
       box.append(h('div', { id: 'sv-pend', style: 'display:none' }));
+      const avisoRasc = rascAviso(r, rasc, usarRasc, doDrive); if (avisoRasc) box.append(avisoRasc);
       const avisoLaudo = laudoAntAviso(LAUDO_ANT); if (avisoLaudo) box.append(avisoLaudo);
       box.append(vozSecao());
       CAMPOS_BOX = h('div', { id: 'sv-campos' }); box.append(CAMPOS_BOX);
@@ -12122,11 +12220,12 @@ window.svRaizLaudos = () => { try { return CFG.DID || ''; } catch (e) { return '
       box.append(fotos);
       // trava e ações
       box.append(h('div', { class: 'sv-sec' }, h('h3', null, 'Para finalizar'), h('div', { id: 'sv-trava' }),
-        h('div', { id: 'sv-final', class: 'sv-nota', style: 'margin-top:6px' }),
+        h('div', { id: 'sv-final', class: 'sv-nota', style: 'margin-top:6px' }), h('div', { id: 'sv-rasc', class: 'sv-nota', style: 'margin-top:4px' }),
         h('div', { class: 'sv-nota', style: 'margin-top:4px' }, 'Nova ordem: o formulário finalizado segue para as variáveis do modelo. O SIMIL é preenchido depois, numa passada só (etapas 1, 2 e 3), quando a OS tiver os relatórios do SisDEA e a sua decisão de valor.')));
       const salvarBtn = h('button', { type: 'button', class: 'sv-btn', onclick: () => salvar(true) }, 'Salvar formulário');
       const b3 = h('button', { type: 'button', id: 'sv-btn3', class: 'sv-btn sv-prim bloq', onclick: async () => {
         if (b3.dataset.liberado !== '1') { showToast('Há condições pendentes: veja a lista acima.'); return; }
+        if (!(await loginEmDia(false))) return;
         const duvidosos = vozAConferir(), faltam = Object.keys(PEND).length, areas = areasAConferir();
         if (!confirm((areas ? 'Atenção: ' + areas + (areas === 1 ? ' medida' : ' medidas') + ' da documentação por conferir (converge ou não converge).\n\n' : '') + (faltam ? 'Atenção: ' + pendFalta(faltam).toLowerCase() + ' do formulário atual por conferir.\n\n' : '') + (duvidosos ? 'Atenção: ' + duvidosos + ' campo(s) do ditado ainda marcado(s) com "Confira".\n\n' : '') + 'Finalizar o formulário? Ele segue para as variáveis do modelo. Você ainda pode corrigir e salvar de novo depois.')) return;
         const antes = FINAL; FINAL = new Date().toISOString();
@@ -12137,6 +12236,7 @@ window.svRaizLaudos = () => { try { return CFG.DID || ''; } catch (e) { return '
       ov.innerHTML = ''; ov.append(box);
       vozRetomar(); pendAtualizar();
       atualizarTrava();
+      rascLigar(ov, base, usarRasc ? 'rascunho' : null); RASC.usado = RASC.meu = usarRasc; if (usarRasc) rascGuardar();
     } catch (e) { console.error('[vistoria]', e); fechar(); showToast('Erro ao abrir o formulário: ' + (e.message || e)); }
   };
 
