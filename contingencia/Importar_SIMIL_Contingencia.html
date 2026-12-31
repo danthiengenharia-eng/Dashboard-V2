@@ -117,11 +117,13 @@ if(typeof ImportadorSIMIL==='undefined')alert('Não achei importador_core.js: ab
       const raiz=lista[0].webkitRelativePath.split('/')[0];
       const rel=f=>f.webkitRelativePath.split('/').slice(1).join('/');
       if(agNome&&!agNome.startsWith(raiz.split('-')[0]))throw new Error('A pasta dos agentes ('+agNome+') não é desta OS ('+raiz.split('-')[0]+'). Escolha a pasta certa ou recarregue a página.');
-      const querTexto=f=>{const r=rel(f);return /^(simil_(vistoria|decisao(_Casa|_Terreno)?|status|auto)|simil_pedido[^/]*|siopi_dados)\.json$/.test(r)||/^simil_conferencia\.md$/.test(r)||/^01[^/]*\/[^/]+\.txt$/i.test(r)||/^04[^/]*\/([^/]*esumo[^/]*\.rtf|Relat[^/]*\.rtf|contingencia_agentes\.json)$/i.test(r)};
+      const querTexto=f=>{const r=rel(f);return /^(simil_(decisao(_Casa|_Terreno)?|status|auto)|simil_pedido[^/]*|siopi_dados)\.json$/.test(r)||/^simil_conferencia\.md$/.test(r)||/^01[^/]*\/[^/]+\.txt$/i.test(r)||/^04[^/]*\/([^/]*esumo[^/]*\.rtf|Relat[^/]*\.rtf|contingencia_agentes\.json)$/i.test(r)};
       const arqs={};const textos=lista.filter(querTexto);
       lista.forEach(f=>{const r=rel(f);if(/^0[124][^/]*\/[^/]+$/.test(r))arqs[r]=null;});
       status('Lendo '+textos.length+' arquivos da OS '+raiz+'…');barra(5);
       for(const f of textos)arqs[rel(f)]=await lerTexto(f);
+      const forms=await Promise.all(lista.filter(f=>ImportadorSIMIL.RE_VISTORIA.test(rel(f))).map(async f=>({texto:await lerTexto(f),em:new Date(f.lastModified).toISOString()})));
+      if(forms.length)arqs['simil_vistoria.json']=ImportadorSIMIL.escolherVistoria(forms).texto;
       Object.assign(arqs,agArqs);
       if(!Object.keys(arqs).some(k=>/^simil_vistoria\.json$/.test(k)))throw new Error('Não encontrei o simil_vistoria.json na raiz da pasta escolhida. Escolha a pasta da OS (a que tem as subpastas 01 a 05).');
       const jpgs=lista.filter(f=>/^03[^/]*\/[^/]+\.jpe?g$/i.test(rel(f)));

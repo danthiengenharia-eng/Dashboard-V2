@@ -26,6 +26,15 @@
   function acharArquivo(arqs, re) { const ks = Object.keys(arqs).filter(p => re.test(p)); return ks.find(p => arqs[p] != null) || ks[0]; }
   function lerJson(arqs, re) { const p = acharArquivo(arqs, re); if (!p) return null; try { return JSON.parse(arqs[p]); } catch (e) { return null; } }
 
+  // mais de um formulário na pasta (o Drive aceita nomes iguais; no computador viram "simil_vistoria (1).json"):
+  // vale o finalizado mais recente; sem finalizado, o mais recente. Mesma regra de contingencia/formulario.py (31/12/2026)
+  const RE_VISTORIA = /^simil_vistoria(?: ?\(\d+\))?\.json$/;
+  function escolherVistoria(lista) {              // [{ texto, em }] -> o item que vale
+    const it = lista.map(o => { let d = null; try { d = JSON.parse(o.texto); } catch (e) { /* ilegível */ } return { o, d, q: (d && Date.parse(d.atualizado_em)) || Date.parse(o.em) || 0 }; });
+    if (it.length > 1 && it.some(x => !x.d)) throw new Error('Há mais de um formulário de vistoria nesta pasta e um deles não abriu. Tente de novo.');
+    return it.sort((a, b) => (!!b.d && !!b.d.finalizado) - (!!a.d && !!a.d.finalizado) || b.q - a.q)[0].o;
+  }
+
   // ---------- convocação / conferência ----------
   function lerConferencia(md) {
     const c = {};
@@ -1139,5 +1148,5 @@
     return st;
   }
 
-  root.ImportadorSIMIL = { montarProjeto, rtfParaTexto, lerResumo, lerRelatorio, grauFundamentacao, grauPrecisao, estimativas, cheio, extenso, adjudicado, FICHAS, gpsDoJpeg, coordenadas, OPC_LAI, CLASSIF_LAI, LAI_DOIS_MODELOS: true };
+  root.ImportadorSIMIL = { RE_VISTORIA, escolherVistoria, montarProjeto, rtfParaTexto, lerResumo, lerRelatorio, grauFundamentacao, grauPrecisao, estimativas, cheio, extenso, adjudicado, FICHAS, gpsDoJpeg, coordenadas, OPC_LAI, CLASSIF_LAI, LAI_DOIS_MODELOS: true };
 })(typeof window !== 'undefined' ? window : globalThis);
