@@ -1136,7 +1136,8 @@
     } else pend.push('LAI: avaliação do terreno em branco (só há um modelo nesta OS).');
     if (st.informacoes.length > 3600) pend.push(`LAI: Informações Complementares com ${st.informacoes.length} caracteres; o campo aceita 3.600. Encurte na ficha.`);
     [['eqPronto', 'do imóvel pronto'], ['eqTerreno', 'do terreno']].forEach(([k, r]) => { if (s(st[k]).length > 3600) pend.push(`LAI: equação ${r} passa de 3.600 caracteres.`); });
-    if (atividade === 'B438') pend.push('LAI: "Valor de Compra e Venda do Terreno" em branco.' + (P.valor_terreno ? ` A PCI propõe R$ ${fmtBR(P.valor_terreno)} para o terreno.` : '') + ' Confira no contrato ou na opção de compra.');
+    if (atividade === 'B438') pend.push('LAI: "Valor de Compra e Venda do Terreno" em branco.' + (P.valor_terreno ? ` A PCI propõe R$ ${fmtBR(P.valor_terreno)} para o terreno.` : '') + ' Confira no contrato ou na opção de compra: o menor entre ele e a avaliação do terreno entra no Custo Global da Operação.');
+    else if (!st.atValor) pend.push('LAI: "Valor de Avaliação do Terreno" em branco, e ele entra no Custo Global da Operação.' + (P.valor_terreno ? ` A PCI informa R$ ${fmtBR(P.valor_terreno)} para o terreno.` : '') + ' Digite o valor avaliado ou atribuído na ficha.');
 
     if (daPci.length) pend.push('LAI: veio da PCI, confira: ' + daPci.join('; ') + '.');
     if (P.sistema_texto && !st.classSistema) pend.push('PCI: sistema construtivo "' + P.sistema_texto + '".');
